@@ -102,6 +102,10 @@ async function run() {
     assert.equal(await find('#forward tbody tr').count(),30)
     await find('nav a[href="#backtest"]').click()
     await find('#backtest h2').first().waitFor()
+    for (const n of [7,28]) {
+      await find('[data-days="'+n+'"]').click()
+      assert.match(await find('#backtest').innerText(), n===7?/13 \/ 24/:/Adjusted wins by 2.43/)
+    }
     await find('#backtest summary').last().click()
     assert.equal(await find('#backtest .highlight').count(),1)
     for(const width of [320,390,768,1024,1440]){

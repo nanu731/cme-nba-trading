@@ -7,11 +7,16 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from compare_windows import compare
+
 
 ROOT = Path(__file__).resolve().parent
 
 
 def verify():
+    if [r for r in compare() if r["split"] == "test"] != json.loads(
+            (ROOT/"web/comparisons.json").read_bytes()):
+        raise ValueError("Benchmark comparison differs from archived forecasts")
     with TemporaryDirectory() as temp:
         folder = Path(temp)
         (folder / "private").mkdir()

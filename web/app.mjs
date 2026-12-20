@@ -24,7 +24,7 @@ const label = (n, long=false) => new Date(n * 86400000).toLocaleDateString('en-U
 const paper = $('#scenario')
 const form = $('#quote')
 const search = $('.search input')
-let data, issued, daily, team, days = 7, sort = 'estimate', direction = -1, panel = 'games'
+let data, issued, daily, comparisons, team, days = 7, sort = 'estimate', direction = -1, panel = 'games'
 let lastScenario
 const points = path => {
   let total = 0
@@ -141,6 +141,20 @@ function detail(){
   inspect()
 }
 
+function robustness(report) {
+  const rows = comparisons?.filter(r=>r.days===days)
+  if (rows?.length!==4 || !rows.every(r=>['Flat','Form','Adjusted','Drift'].includes(r.baseline) &&
+    r.blocks===report.blocks && [r.rmse,r.wins,r.minGain,r.maxGain].every(Number.isFinite))) return ''
+  return '<div><h3>Does the benchmark matter?</h3>'+
+    '<p>Drift multiplies each team’s schedule by the historical league average per game, weighted toward recent games. Each win means Paired had lower error for one full block of 30 teams.</p></div>'+
+    '<div class="scroll" tabindex="0" role="region" aria-label="Paired compared with alternative forecasts">'+
+    table(['Baseline','Test RMSE','Paired wins','Gain omitting one block'],
+      rows.map(r=>[r.baseline,number(r.rmse,2),r.wins+' / '+r.blocks,signed(r.minGain,2)+' to '+signed(r.maxGain,2)]))+
+    '</div><div><p>Gain is baseline RMSE minus Paired RMSE in points. The range shows what happens when each block is left out in turn. '+
+    (days===28?'Omit March 10, 2026 and Adjusted wins by 2.43 points. ':'')+
+    'This sensitivity check was added after the test. The range is descriptive.</p></div>'
+}
+
 function backtest() {
   const r=data.reports[days]
   const selected=r.models.find(m=>m.name===r.selected),flat=r.models.find(m=>m.name==='Flat')
@@ -151,7 +165,7 @@ function backtest() {
     '</div><div><h3>'+r.selected+' reduced test RMSE by '+pct(1-selected.rmse/flat.rmse)+' versus no change</h3>'+
     '<p>RMSE gives larger misses more weight. MAE is the average absolute miss. Positive bias indicates overestimation. Lower error is better.</p>'+
     '<p>Flat assumes zero change. Form uses the previous 20 games. Adjusted estimates separate team and opponent effects. Paired uses their strength difference. Both regressions consider home court and rest.</p></div>'+
-    '<details><summary>Error by starting date</summary>'+table(['Start',r.selected,'Flat'],r.byStart.map(o=>[label(day(o.start),true),number(o.selected),number(o.flat)]))+'</details></div>'+
+    robustness(r)+'<details><summary>Error by starting date</summary>'+table(['Start',r.selected,'Flat'],r.byStart.map(o=>[label(day(o.start),true),number(o.selected),number(o.flat)]))+'</details></div>'+
     '<div class="paper"><div><h2>'+pct(r.coverage)+' within the 80% range</h2><p>Active teams only · '+pct(r.activeCoverage)+' across '+r.byCount.filter(x=>x.games>0).reduce((sum,x)=>sum+x.n,0)+' forecasts.</p><p>Ranges use the middle 80% of validation errors, scaled by game count. Opponents share games and teams recur across blocks.</p></div>'+
     '<details><summary>Coverage by game count</summary>'+table(['Games','Forecasts','Within range'],r.byCount.map(o=>[o.games,o.n,pct(o.coverage)]))+'</details>'+
     '<div><h3>Trading returns unavailable</h3><p>Zero matched contract replays. We lack permitted quotes and corresponding final settlements.</p>'+
@@ -353,6 +367,10 @@ async function load(){
     const response=await fetch('study.json')
     if(!response.ok) throw new Error('Study unavailable')
     data=await response.json()
+    try {
+      const rows=await (await fetch('comparisons.json')).json()
+      if (Array.isArray(rows) && rows.every(r=>r && typeof r==='object')) comparisons=rows
+    } catch { /* The fixed study remains readable without the sensitivity check. */ }
     try {
       const response=await fetch('daily.json',{cache:'no-cache'})
       if(response.ok) {

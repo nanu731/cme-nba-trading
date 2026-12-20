@@ -17,7 +17,7 @@ import forward
 
 ROOT = daily.ROOT
 LAST = date(2027, 4, 11)
-PUBLIC = ("_headers", "app.mjs", "index.html", "issued.json", "mark.svg",
+PUBLIC = ("_headers", "app.mjs", "comparisons.json", "index.html", "issued.json", "mark.svg",
           "pricing.mjs", "research.html", "study.json", "style.css")
 
 
