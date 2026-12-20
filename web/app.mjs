@@ -338,6 +338,7 @@ async function loadChecks(){
     $('#checkTime').textContent='Publication due '+label(day(date)+1,true)+' at 9 a.m. CT · Last run '+
       label(day(central.format(checked)),true)+' at '+centralTime.format(checked)+' CT'
     $('#checkRisk').hidden=!methodReview
+    $('#qualificationRisk').hidden=date!=='2027-04-11'
     const value=r=>key==='status'?inputLabels[r.status]:r[key]
     const sorted=[...rows].sort((a,b)=>order*(typeof value(a)==='string'?
       value(a).localeCompare(value(b)):value(a)-value(b)) || a.code.localeCompare(b.code))

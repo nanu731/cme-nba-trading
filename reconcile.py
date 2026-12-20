@@ -60,16 +60,16 @@ def grant(folder,now):
         if (isinstance(g,dict) and g.get("nbaDailyInternal") is True and g.get("retainAndCompare") is True
                 and isinstance(g.get("licenseRef"),str) and g["licenseRef"].strip()
                 and utc(g["validFrom"])<=now<utc(g["validUntil"])):
-            return g["licenseRef"]
+            return g["licenseRef"],utc(g["validFrom"])
     except (OSError,KeyError,ValueError):
         pass
-    return None
+    return None,None
 
 
-def levels(folder,label,now,license_ref):
+def levels(folder,label,now,valid_from):
     if now<due(label):
         return "pending_publication",{},None
-    if not license_ref:
+    if valid_from is None or due(label)<valid_from:
         return "no_license",{},None
     try:
         raw=(folder/(label.isoformat()+".csv")).read_bytes()
@@ -100,7 +100,7 @@ def compare(records,season,bonus,through,now):
     if not FIRST<=through<=LAST or now.tzinfo is None:
         raise ValueError("Unsupported comparison day")
     folder=records/"official"
-    license_ref=grant(folder,now)
+    license_ref,valid_from=grant(folder,now)
     changes=defaultdict(Counter)
     for g in season:
         if g["date"]>through.isoformat():
@@ -115,7 +115,7 @@ def compare(records,season,bonus,through,now):
     label=FIRST
     while label<=through:
         totals.update(changes[label])
-        fallback, official, digest=levels(folder,label,now,license_ref)
+        fallback, official, digest=levels(folder,label,now,valid_from)
         review=due(label).date()>=date(2026,12,31)
         rows=[]
         for code in sorted(ingest.TEAMS):
@@ -130,6 +130,8 @@ def compare(records,season,bonus,through,now):
             elif record:
                 diff=estimate*100-int(Decimal(record["level"])*100)
                 status="discrepancy" if diff else "match"
+                if review:
+                    status="provisional_"+status
                 if diff:
                     alerts.append(dict(date=label.isoformat(),code=code,differenceCents=diff,
                                        methodReview=review))

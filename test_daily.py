@@ -271,6 +271,27 @@ class DailyOutcomeTest(unittest.TestCase):
 
 
 class PublicationTest(unittest.TestCase):
+    def test_companion_only_shares_reviewed_challengers(self):
+        import json,run_daily
+        from unittest.mock import patch
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        companion=json.loads(Path("web/daily.json").read_bytes())
+        paper=companion["paper"]
+        summary=dict(paper,reasons={paper["reason"]:30})
+        issued=deepcopy(companion)
+        for team in issued["teams"]:
+            for days in ("7","28"):
+                del team[days]["benchmarks"]
+        with TemporaryDirectory() as td, patch("run_daily.ROOT",Path(td)):
+            path=Path(td)/"web/daily.json"
+            path.parent.mkdir()
+            path.write_text(json.dumps(companion))
+            self.assertEqual(run_daily.dashboard(issued,summary),companion)
+            companion["teams"][0]["7"]["benchmarks"]["other"]="private"
+            path.write_text(json.dumps(companion))
+            self.assertNotIn("other",json.dumps(run_daily.dashboard(issued,summary)))
+
     def test_pages_waits_for_deployment_and_does_not_accept_a_failed_stage(self):
         from unittest.mock import Mock, patch
         import pages_mcp

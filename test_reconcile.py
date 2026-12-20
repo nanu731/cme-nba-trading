@@ -159,3 +159,16 @@ class IndexCheckTest(unittest.TestCase):
         latest=json.loads((self.root/"checks-latest.json").read_bytes())
         self.assertEqual(len(latest["alerts"]),0)
         self.assertEqual(len(before["alerts"]),1)
+
+    def test_scope_and_method_change_do_not_certify_a_match(self):
+        label=date(2026,12,30)
+        now=datetime(2027,1,3,tzinfo=timezone.utc)
+        self.grant["validUntil"]="2027-02-01T00:00:00Z"
+        self.grant["validFrom"]="2027-01-02T00:00:00Z"
+        def check():
+            self.write([[label.isoformat(),"NBABOS","7572","2026-12-31T15:00:00Z","v1"]],label.isoformat())
+            report=reconcile.compare(self.root,[self.game],{},label,now)
+            return next(r for r in report["days"][-1]["rows"] if r["code"]=="BOS")
+        self.assertEqual(check()["status"],"no_license")
+        self.grant["validFrom"]="2026-12-30T00:00:00Z"
+        self.assertEqual(check()["status"],"provisional_match")
