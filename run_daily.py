@@ -62,17 +62,30 @@ def score_forward(folder, season, today):
             daily.freeze(path,dict(scoredAt=clock().isoformat(),**result))
 
 
+def frozen_season(folder, issued):
+    hashes = json.loads((folder/"audit.json").read_bytes())["inputs"]
+    for name, expected in hashes.items():
+        if hashlib.sha256((folder/name).read_bytes()).hexdigest() != expected:
+            raise ValueError("Captured input changed since issuance")
+    original = datetime.fromisoformat(issued["issuedUtc"].replace("Z","+00:00"))
+    season, _ = daily.collect(folder,original,fetch=False)
+    return season
+
+
 def issue(folder, today):
     season, patches = daily.collect(folder, clock())
     result = daily.plan(daily.previous_seasons()+season, clock())
-    now = clock()
-    if daily.origin(now) != today:
-        raise ValueError("Day changed while collecting inputs")
-    # Do not include the fitting time in the quote window.
-    result["issuedUtc"] = now.isoformat(timespec="milliseconds").replace("+00:00","Z")
     audit = dict(bridged=patches, inputs={
         p.name:hashlib.sha256(p.read_bytes()).hexdigest()
         for p in folder.iterdir() if p.name in daily.FILES or p.name.startswith("summary_")})
+    tips = [datetime.fromisoformat(r["date"].replace("Z","+00:00"))
+            for r in daily.csv_rows(folder/"nba_schedule_2027.csv")
+            if r["game_date"] == today.isoformat() and r["season_type"] == "2"
+            and r["status_type_name"] != "STATUS_POSTPONED"]
+    now = clock()
+    if daily.origin(now) != today or (tips and min(tips) <= now):
+        raise ValueError("Day changed or first tip passed during collection")
+    result["issuedUtc"] = now.isoformat(timespec="milliseconds").replace("+00:00","Z")
     daily.freeze(folder/"audit.json",audit)
     daily.freeze(folder/"forecast.json",result)
     return season
@@ -112,9 +125,10 @@ def run(records, wrangler=None):
         except Exception as error:
             failed.append("publication "+type(error).__name__)
     try:
-        if season is None and today.isoformat() >= forward.end(7):
-            season,_ = daily.collect(folder,now,fetch=False)
-        score_forward(records,season,today)
+        missing = any(today.isoformat() >= forward.end(n) and
+                      not (records/f"forward-{n}.json").exists() for n in forward.DAYS)
+        if missing:
+            score_forward(records,season or frozen_season(folder,issued),today)
     except Exception as error:
         failed.append("forward scoring "+str(error))
     if not (folder/"supplement.json").exists():
@@ -136,6 +150,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     os.umask(0o077)
     records = args.records.resolve()
+    os.chdir(ROOT)
     records.mkdir(parents=True,exist_ok=True)
     with (records/"run.lock").open("a") as lock:
         try:

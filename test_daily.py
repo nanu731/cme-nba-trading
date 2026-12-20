@@ -100,3 +100,33 @@ class DailyTest(unittest.TestCase):
             self.assertEqual(first["skipped"],30)
             self.assertIsNone(first["netUSD"])
             self.assertEqual(len((folder/"paper.jsonl").read_text().splitlines()),1)
+
+    def test_fitting_cannot_run_across_first_tip(self):
+        from run_daily import issue
+        from unittest.mock import patch
+        from datetime import datetime, timezone
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        first=datetime(2026,12,20,20,tzinfo=timezone.utc)
+        with TemporaryDirectory() as t:
+            p=Path(t)
+            (p/"nba_schedule_2027.csv").write_text(
+                "game_date,date,season_type,status_type_name,notes_headline\n"
+                "2026-12-20,2026-12-20T20:00Z,2,STATUS_SCHEDULED,\n")
+            with patch("run_daily.clock",return_value=first), \
+                 patch("daily.collect",return_value=([],[])), \
+                 patch("daily.plan",return_value={}), patch("daily.previous_seasons",return_value=[]):
+                with self.assertRaisesRegex(ValueError,"tip"):
+                    issue(p,date(2026,12,20))
+                self.assertFalse((p/"forecast.json").exists())
+
+    def test_rerun_checks_captured_source_hash_before_late_scoring(self):
+        from run_daily import frozen_season
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as t:
+            folder=Path(t)
+            (folder/"audit.json").write_text('{"inputs":{"nba_schedule_2027.csv":"wrong"}}')
+            (folder/"nba_schedule_2027.csv").write_text("later replacement")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                frozen_season(folder,{})
