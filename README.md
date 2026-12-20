@@ -9,6 +9,7 @@ Courtline forecasts how regular-season games could change the FutureSports perfo
 ## Read the dashboard
 
 - [Daily](https://cme-nba-trading.pages.dev/#daily) pairs the selected team's history with its forecast. The chart controls look back. The 7-day and 28-day buttons at the top look ahead.
+- [Scanner](https://cme-nba-trading.pages.dev/#scanner) ranks all teams with a bid, ask and explicit costs for one fixing. Switch between 1–7 and 8–28 days, then sort by long, short or the better side. Select a team to see its break-even levels, shared games and one-game stress test. [Research and evidence](RESEARCH.md#steve-eisman-and-the-manual-scanner) explain the assumptions.
 - [Index checks](https://cme-nba-trading.pages.dev/#checks) show the arithmetic behind each estimate and whether an official comparison is possible. [Calendar](https://cme-nba-trading.pages.dev/#calendar) isolates the games between two hypothetical settlement dates.
 - [Archive](https://cme-nba-trading.pages.dev/#outlook) includes the price calculator. A buyer pays the ask and a seller receives the bid. The calculator uses the entered costs and slippage. Each point is worth $0.10 on a Micro or $10 on a standard contract.
 - [Backtest](https://cme-nba-trading.pages.dev/#backtest) measures historical forecast error. [Forward](https://cme-nba-trading.pages.dev/#forward) preserves a separate set of predictions made before play.
@@ -41,6 +42,7 @@ For a local preview, serve the checked-in snapshots with `python3 -m http.server
 | Collection | [cloud_data.mjs](cloud_data.mjs) | Match schedules and team boxes, validate final scores and reject incomplete games |
 | Forecasts | [cloud_model.mjs](cloud_model.mjs), [cloud_model_seed.py](cloud_model_seed.py) | Combine frozen prior seasons with current games and estimate uncertainty |
 | Evaluation | [cloud_score.mjs](cloud_score.mjs), [cloud_index.mjs](cloud_index.mjs) | Score closed windows and check reconstructed levels against licensed releases when available |
+| Manual scenarios | [scanner.mjs](web/scanner.mjs), [scan-view.mjs](web/scan-view.mjs), [pricing.mjs](web/pricing.mjs) | Match the forecast to the reconstructed close, estimate both sides through fixing and keep quotes in page memory only |
 | Scheduling and storage | [cloud_worker.mjs](cloud_worker.mjs), [cloud_job.mjs](cloud_job.mjs) | Schedule alarms and preserve dated issues, checks and the private paper journal in SQLite |
 | Delivery | [web](web/), [pages_mcp.py](pages_mcp.py) | Serve the static site and four public JSON routes through Cloudflare Pages |
 | Reference implementation | [daily.py](daily.py), [forecast.py](forecast.py), [study.py](study.py) | Reproduce the historical experiment and check the JavaScript model |

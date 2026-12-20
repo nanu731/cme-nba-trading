@@ -109,3 +109,103 @@ The chat graded its own report B+. This was a self-assessment. The review leaned
 **What changed.** Preserve the existing [forward study](FORWARD.md). Freeze Paired, Adjusted, Form and league drift together from the next new issue. Score issue-day games, seven-day and 28-day forecasts separately. Report error, coverage, interval width and the penalty for misses. The December 20 challenger comparison was computed after the first issue from the same archived inputs and is excluded from prospective scores. [The job record](DAILY.md) describes storage and timing.
 
 **What would change the decision.** First verify the official benchmark version and each publication. Then test whether Courtline improves on contemporaneous market forecasts in untouched periods. A regression of final minus midpoint on model minus midpoint shares the same noisy midpoint on both sides and can manufacture apparent predictive power. Compare forecast losses directly as well. Evaluate after-cost scenarios using independently observed quotes and correct timestamps. Record every rejected, missing and pending observation. The final question is whether any advantage survives real execution constraints and independent replication. Under [current access](DATA_ACCESS.md) that question remains open.
+
+## Steve Eisman and the manual scanner
+
+**December 20, 2026.** What has to happen before this particular contract ends for its price to make sense? The [scanner](https://cme-nba-trading.pages.dev/#scanner) answers that question in points and dollars. Its strongest use is spotting a fragile assumption. A team can improve and still disappoint someone who paid for an even bigger improvement. One game can also drive two rows that look like separate opportunities.
+
+This review combines the [NBA Futures Research conversation](https://chatgpt.com/c/6b27635e-5128-83ea-ac5e-3dc710a8895e), separate source reviews, an ECC decision council and a fresh replay of Courtline's frozen basketball data. We followed the four stages of the [supplied research guide](https://docs.google.com/document/d/1FW_lU06dN5511W6rb7pGloayd_VbbzzeMtRgZ1hNLzo/edit?tab=t.0). The five perspectives are analytic roles. The chat reported its own research agents and self-review. We verified the sources and ran the calculations here.
+
+### What Eisman actually did
+
+| Evidence | What it supports | What we can test in basketball |
+| --- | --- | --- |
+| [Housing, 05:18](https://www.youtube.com/watch?v=9vu9gfv2G4M&t=318s) and [the November 18 account](https://realeismanplaybook.substack.com/p/steve-eisman-reveals-the-truth-about) | He lined up different mortgage vintages at the same month of life. A seasonal improvement in delinquencies challenged the bearish case. He also acknowledges underestimating the scale. | Match by days and games remaining, then by opponents, rest and season stage. Compare a streak with what that particular schedule should have produced. Report how many observations the matching excluded. |
+| [Loan reset, 07:57](https://www.youtube.com/watch?v=9vu9gfv2G4M&t=477s) and [2010 Senate testimony](https://www.help.senate.gov/imo/media/doc/Eisman.pdf) | He worked from the event that changed borrowers' ability to pay and traced the incentives of lenders and intermediaries. In education he compared the distribution of loan funding with the distribution of defaults. These were arguments for a position. | Specify the event, the box-score statistic it changes and when it reaches the index. A roster change might affect minutes, assists and turnovers. Test those links separately so offsetting mistakes cannot masquerade as a good explanation. |
+| [Personal portfolio preview](https://realeismanplaybook.substack.com/p/steve-eisman-reveals-his-personal) and [December 2, 30:41–33:59](https://www.youtube.com/watch?v=eBJltAr3PjQ&t=1841s) | He distinguishes his long-term stock research from trading. He asks for a specific catalyst, a valuation comparison and written reasons to change his mind. At [33:45](https://www.youtube.com/watch?v=eBJltAr3PjQ&t=2025s) he recalls keeping Citigroup because it looked cheap after his reason for owning it had failed. | Name the evidence that would overturn a forecast before the game starts. A seven-day miss remains a miss even if a later month moves as expected. A new explanation gets a new timestamp. |
+| [December 4 commentary](https://realeismanplaybook.substack.com/p/openai-growth-slows-and-what-it-means) and [video at 15:44](https://www.youtube.com/watch?v=Bh0huqOUkNI&t=944s) and [20:13](https://www.youtube.com/watch?v=Bh0huqOUkNI&t=1213s) | He traces one customer's potential difficulty through a supplier and a wider group of chip companies. This is his risk scenario. | Two team contracts may depend on a single game. A long on one team plus a short on its opponent can amplify exposure to the same result. A second expiry may include that game again. The scanner identifies ranked opponents in the selected window. |
+| [June 12 rate discussion](https://www.youtube.com/watch?v=ZJcROsc9j8o&t=130s), [September 4 follow-up](https://www.youtube.com/watch?v=RhLLwfwlNAU&t=173s) and [September 11 written admission](https://realeismanplaybook.substack.com/p/ai-terminator-fears-grow-and-rates) | He abandoned 4.5% as the precise yield threshold for trouble in equities. The broader mechanism could remain plausible even when the specific call failed. | Freeze the proposed threshold and score it on the promised date. A replacement filter needs new data. No automatic penalty or bonus enters Courtline because a famous investor proposed an analogy. |
+| [July 2018 Tesla short](https://www.fa-mag.com/news/big-short-s-eisman-is-shorting-tesla-for--execution-problems-40016.html), [Tesla's January 2020 delivery report](https://ir.tesla.com/press-release/tesla-q4-2019-vehicle-production-deliveries) and [February 2020 coverage](https://www.fa-mag.com/news/big-short-s-eisman-ends-bet-against-tesla--calling-it-cult-like-53933.html) | Execution concerns motivated the short. Tesla later reported 50% annual delivery growth. Eisman said he had closed the position. These sources establish neither a precise realized loss nor a causal explanation of the exit. | Even an eventually correct idea can lose within a specific contract's lifetime. Check price, available size and financing needs independently of the sports thesis. Never assume the ability to wait. |
+
+**Access and attribution.** We watched selected passages of the three linked housing, 2027 investing and December 4 YouTube episodes, checked their auto-generated transcripts, played portions of the public housing and portfolio Substack previews and read accessible text. The rate comparison also uses [June audio transcript excerpts](https://podscan.fm/podcasts/the-real-eisman-playbook-2/episodes/google-raises-85-billion-and-the-market-finally-wakes-up-the-weekly-wrap) and [September excerpts](https://podscan.fm/podcasts/the-real-eisman-playbook-2/episodes/is-openai-the-achilles-heel-of-the-us-economy-the-weekly-wrap). Podcast and video clocks can differ. Paid sections, the complete channel archive and private holdings were outside the evidence. Eisman did not propose, endorse or validate this NBA method.
+
+### Stage 1 · Five perspectives
+
+| Perspective | Position and evidence | Question unique to this view |
+| --- | --- | --- |
+| Practitioner | A quote has a side, a size and an expiry. A correct estimate still loses if the entry price consumes the difference. See the [Micro rulebook](https://www.cmegroup.com/rulebook/CME/I/26.pdf). | Was that same side still available for one contract after a person had time to check the inputs? |
+| Academic | Selecting the best-looking row changes the error distribution. [Novy-Marx](https://www.nber.org/papers/w21329) shows how choosing combinations of signals can reward noise in backtests. | Does the selection rule beat a fixed alternative on later dates when all misses and passes remain visible? |
+| Skeptic | Common data and related models can produce the same wrong answer. The six joint direction misses in the replay below are directly observable. | What independent evidence could overturn the favorite interpretation? |
+| Economist | A buyer could pay for protection against a separate risk. An apparent difference might also compensate a liquidity provider for inventory risk or trading against someone with faster information. [CME describes potential uses](https://www.cmegroup.com/articles/faqs/faq-cme-fspi-sports-index-futures-and-methodology.html), but we lack participant data. | Who would willingly take the other side at this price and why would the difference persist after costs? |
+| Historian | Seasonal effects fooled observers in Eisman's retrospective account. In a [study of NBA absences](https://www.sciencedirect.com/science/article/pii/S1544612315000227), opening biases largely disappeared by the close. The venue, years and payoff differ here. | Would the effect still exist at the time this analyst could act on the news? |
+
+### Stage 2 · Where the arguments clash
+
+- **Conviction versus updating.** A price move alone need not invalidate a basketball thesis. A changed lineup can invalidate its premise even if the price has barely moved. Keep the original forecast, then score the revised forecast separately using only information actually available at revision.
+- **Matched cases versus small samples.** Comparing like schedules removes a confounder. Each extra condition also reduces the sample. Report unfiltered results and support counts alongside any subgroup. Six four-week blocks leave little room for further slicing.
+- **Quality versus price.** A model can beat a zero-change baseline while adding nothing to the information in the bid and ask. Price taking, available size and additional costs decide what remains. A midpoint can benchmark a forecast but cannot establish an entry.
+- **Diversification versus shared games.** Opposing positions in a single matchup can rely on the same result. Adjacent maturities can overlap. Count shared fixtures before interpreting the number of ranked teams.
+- **Waiting versus a fixed deadline.** Equity investors can wait for a change in sentiment. An NBA holder through settlement depends on the published final value. A sale before expiry would require a forecast of another futures price and its exit costs.
+
+The practitioner has the strongest evidence for the payoff calculation. Inferring a predictable risk premium from investor psychology or a mortgage analogy is the weakest claim. All five perspectives need the price and forecast to refer to the same contract and time. The largest blind spot is which observations are missing when demand is one-sided or news is moving quickly. The decisive question is whether a forecast improves on the contemporaneous market for those same fixings after the operator's actual delay and costs.
+
+### Stage 3 · An experiment on all 30 teams
+
+The pre-existing basketball test was already visible when we proposed this analysis. We used the 2025–26 test rows in [windows.csv](windows.csv) and the archived game paths. For each start date we selected the single largest absolute difference between Paired and Adjusted across all 30 teams. We kept the two horizons separate. There were no ties for the largest gap. We also set the game contributing most in the direction of Paired's forecast to zero and scored the changed forecast against the same full outcome. The selection is based on disagreement. There were no prices with which to backtest an EV ranking.
+
+| Measure | 7 days | 28 days |
+| --- | ---: | ---: |
+| All team windows | 720 | 180 |
+| Correlation of Paired and Adjusted signed errors across all rows | 0.99752 | 0.99512 |
+| Selected starts | 24 | 6 |
+| Washington selections | 14 | 5 |
+| Selected rows agreeing on direction | 24 | 6 |
+| Paired farther from zero | 24 | 6 |
+| Both missed the direction | 6 | 0 |
+| Paired closer than Adjusted | 13 | 3 |
+| Mean absolute error of selected Paired forecasts, points | 155.99 | 382.59 |
+| Mean absolute error of selected Adjusted forecasts, points | 163.55 | 378.00 |
+| Mean absolute error after setting one game to zero, points | 188.68 | 387.28 |
+| Forecast direction changed after that stress | 0 | 0 |
+
+[Reproduction](compare_windows.py) checks the pinned hashes. Run `python -c 'from compare_windows import selection_study; print(selection_study())'` in the project environment. [Regression tests](test_compare_windows.py) pin the concentration, correlations, direction misses and stress results. We independently matched both modeled totals for all 900 rows to less than 0.00000001 point.
+
+**Why Washington kept appearing.** The models share box scores, opponents and much of their structure. They also subtract the same realized outcome when computing error. High error correlation illustrates shared misses without establishing why they occur. Paired estimates a team strength difference. Adjusted separately estimates own and opponent effects. Writing those two effects as a common part plus or minus a difference makes the distinction visible. With the [same penalty of 12](forecast.py), the two squared coefficients sum to twice the squared common part plus twice the squared difference. That pulls extreme team estimates toward the league more strongly.
+
+As an additional check, rank by absolute gap per scheduled game. Washington still leads on 13 of 24 weekly dates and all six four-week dates. For every selected Washington fixture, subtract the opponent's signed Paired-minus-Adjusted gap from Washington's and divide by two. This isolates the part where the two sides move oppositely. Summing within windows and averaging across Washington picks accounts for −27.03 of the −33.86 weekly gap and −87.95 of the −111.50 four-week gap. A persistent modeling difference can create a familiar name at the top of a screen. We have no price evidence of a Washington anomaly.
+
+**What changes for the user.** Keep the original model estimate. Show the price needed to break even, the cushion in points and any ranked opponents sharing games. Replacing one projected game contribution with zero measures dependence on that assumption. A favorable estimate can cross the break-even price without reversing the team's overall forecast direction. The stress calculation never changes the ranking.
+
+### What a scanner row means
+
+The short window is 1–7 calendar days to the fixing. The longer window is 8–28. The [weekly Micro and monthly Micro](https://www.cmegroup.com/rulebook/CME/I/26.pdf) use $0.10 per point. The [standard monthly](https://www.cmegroup.com/rulebook/CME/I/25.pdf) uses $10. Weekly dates are Tuesdays. For monthlies choose the confirmed first trading day of the next month from the weekday candidates. The website cannot verify listings, holiday exceptions or publication delays. Both products target a 9 a.m. Chicago fixing. The daily mark dispute in [Markets](MARKETS.md) is a separate issue.
+
+For a single product and date, let F be the estimated fixing, M the dollars per point, B the bid, A the ask, D the total dollar fees and S the extra slippage in points. We estimate F from the prior rebuilt close plus scheduled game contributions before the fixing. Assume timely results, unchanged scoring and no unmodeled awards. Prices are entered by the user and may be hypothetical.
+
+```text
+long net   = (F − A − S) × M − D
+short net  = (B − F − S) × M − D
+long + short = (B − A − 2S) × M − 2D
+```
+
+The third line is a useful check. A valid bid below the ask and nonnegative costs cannot make both sides positive. The spread enters once. The scanner uses the same costs for either direction. Enter total expected commissions, exchange and settlement charges and any additional dollar costs you want included. Margin liquidity and financing are not estimated. Dollar results can only be read as conditional expected values if F estimates the mean official fixing and the entered prices and costs are attainable. Prices from incomplete or crossed pairs receive no rank. A zero or negative best side is a pass. A zero-game row depends entirely on the rebuilt close. The scanner has no official starting level or live updates.
+
+Manual input is transient. The two timestamps record when each side was typed. They say nothing about when an exchange or broker observed the prices. Quotes never enter the automated [paper journal](PAPER.md). We cannot use the scanner as a record of a trade or evidence of execution. The site suppresses the prior day's ranking when an Eastern date rolls over. It does not extrapolate beyond 28 days, price a June contract outside the window or assume a sale before expiry.
+
+### Stage 4 · Peer review and decision
+
+Scores below are the research chat's judgment of evidence quality. They have no statistical meaning. The group graded its own work B+ and identified an excess of skepticism and an anchoring risk from studying a famous short seller. We tested both directions symmetrically.
+
+| Finding | Support and challenge | Review |
+| --- | --- | ---: |
+| Forecast direction and net value answer different questions | Practitioner and economist have the payoff identity. Actual attainable prices remain unknown. | 10/10 |
+| Two related forecasts cannot be treated as independent votes | Academic and skeptic have the measured error correlations. A second model may still improve accuracy in a suitably designed test. | 10/10 |
+| Maximum disagreement concentrates on Washington in this sample | Skeptic has the counts. Practitioner could reasonably expect genuine exposures to cluster too. | 9/10 |
+| Changing one game's contribution is useful for explanation | The historical exercise failed to improve mean error. Whether the diagnostic helps select trades remains untested. | 8/10 |
+| Matched comparisons and written invalidation conditions transfer to this workflow | Practitioner and historian support the discipline. Its incremental economic benefit is unknown. | 8/10 |
+
+**Council decision.** The architect favored an exact-date comparison using the existing cost engine. The skeptic challenged whether any ranking was justified without official values. The pragmatist favored entering costs once and making a batch of 30 quotes easy to review. The critic highlighted stale one-sided edits and mismatched expiry risk. We kept a visibly hypothetical ranking, isolated separate price lists by contract and fixing, and excluded manual quotes from the automated study. The strongest dissent rules out a verified opportunity list under current conditions.
+
+**What would change the conclusion.** The missing sixth voice is a portfolio risk analyst. Shared games are observable. Common injury exposures and price correlations are still unknown. The weakest link is the idea that a scenario surviving one favorable game going to zero deserves a higher ranking. To test that claim, freeze the selection rule before seeing new outcomes and compare the best net row with and without the stress filter against abstention. Keep comparable quote coverage, review time and costs fixed. Include empty days, rejected quotes and repeated teams. Report matched outcomes by whole issuance date, with separate short and longer windows. Replicate on later dates.
+
+A separate basketball experiment could compare the original morning estimate against a timestamped lineup revision in one-game windows. Record the expected effect on specific stats and its invalidation condition before tip. Test forecast loss first. A trading conclusion would additionally require permitted time-stamped prices, sizes after decision delay, official starting levels and final settlements. No approval for real orders is implied.
