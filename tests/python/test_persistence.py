@@ -2,7 +2,8 @@ import json
 import unittest
 
 from depth_study import SUMMARY
-from persistence import evaluate, forecasts, qualifies
+from persistence import availability, evaluate, forecasts, qualifies
+from rotation_study import archived
 
 
 class PersistenceTests(unittest.TestCase):
@@ -20,6 +21,19 @@ class PersistenceTests(unittest.TestCase):
             self.assertEqual(predictions(team, rows[::-1]), values)
             self.assertEqual(predictions(team, rows[:6]), values[:3])
             self.assertEqual(predictions(team, rows[2:4]), [values[1] / 2])
+
+    def test_no_change_preserves_both_paths_and_requires_identical_controls(self):
+        replay = [dict(row, Silent=row["Rotation"]) for row in archived()]
+        for splits in availability(replay).values():
+            for sample in splits.values():
+                for model in ("Rotation", "Persistence"):
+                    self.assertEqual(sample["changed"][model], 0)
+                    self.assertEqual(sample["models"][model], sample["models"][model + "Silent"])
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            availability(replay[:-1])
+        replay[0]["actual"] += 1
+        with self.assertRaisesRegex(ValueError, "control"):
+            availability(replay)
 
     def test_frozen_comparisons_and_calendar(self):
         report = evaluate()

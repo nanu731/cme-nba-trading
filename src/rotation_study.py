@@ -49,7 +49,7 @@ def blocks(extra=()):
         yield dates[start, n], start, n, x, audit, segment
 
 
-def generate():
+def generate(*, compare_reports=False):
     training, until, rows = defaultdict(list), {}, []
     for split, start, n, x, audit, segment in blocks():
         if n in until and start < until[n]:
@@ -57,6 +57,12 @@ def generate():
         until[n] = (date.fromisoformat(start) + timedelta(days=n)).isoformat()
         if split != "train":
             p = predict(training[n], x)
+            if compare_reports:
+                # Change only the inputs for this forecast. Every fit sees the same past.
+                if any(side["date"] != start and side["out"] for side in audit):
+                    raise ValueError("Expected only same-day injury adjustments")
+                silent = predict(training[n], {"Rotation": x["NoReports"]}, ("Rotation",))
+                p["Silent"] = silent["Rotation"]
         actual = np.array([value for g in segment for value in target(g)])
         if split != "train":
             sides = defaultdict(list)
@@ -72,7 +78,7 @@ def generate():
                     reported=sum(audit[i]["reported"] for i in idx),
                     changed=sum(audit[i]["out"] > 0 for i in idx),
                     fallback=sum(audit[i]["fallback"] for i in idx),
-                    **{m: round(float(p[m][idx].sum()), 8) for m in VARIANTS}))
+                    **{m: round(float(p[m][idx].sum()), 8) for m in p}))
         if segment:
             training[n].append((x, actual))
     return rows

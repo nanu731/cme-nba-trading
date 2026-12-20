@@ -1,12 +1,14 @@
 """Test whether repeated Paired and Rotation disagreements improve game forecasts."""
 import csv
 import json
+import sys
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from math import fsum
 
 from depth_score import ALL, _checked, _rmse
 from depth_study import ARCHIVE, FORECAST_SHA, checked
+from rotation_study import archived, generate
 
 
 PARENTS = ("Paired", "Rotation")
@@ -41,15 +43,21 @@ def _directions(rows):
                 lower=_summary([r for r in rows if r["gap"] < 0]))
 
 
-def _season(source, days):
+def _estimates(source, days):
     rows = list(forecasts(source))
+    for r in rows:
+        # Reproduce the earlier validation-selected Depth blend without a new search.
+        r["Blend"] = r["Depth"] if days == 7 else .75 * r["Depth"] + .25 * r["Rotation"]
+    return rows
+
+
+def _season(source, days):
+    rows = _estimates(source, days)
     starts = defaultdict(list)
     periods = defaultdict(list)
     opening = rows[0]["start"]
     first = date.fromisoformat(opening)
     for r in rows:
-        # Reproduce the earlier validation-selected Depth blend without a new search.
-        r["Blend"] = r["Depth"] if days == 7 else .75 * r["Depth"] + .25 * r["Rotation"]
         starts[r["start"]].append(r)
         elapsed = (date.fromisoformat(r["start"]) - first).days
         r["period"] = (first + timedelta(days=elapsed - elapsed % 28)).isoformat()
@@ -93,9 +101,41 @@ def qualifies(report):
     return True
 
 
-def evaluate():
+def _groups():
     raw = checked(ARCHIVE, FORECAST_SHA)
-    groups = _checked(list(csv.DictReader(raw.decode().splitlines())))
+    return _checked(list(csv.DictReader(raw.decode().splitlines())))
+
+
+def availability(replay):
+    """Hold Rotation training fixed and recompute each Persistence path independently."""
+    original = archived()
+    if len(original) != len(replay):
+        raise ValueError("Incomplete availability replay")
+    by_key = {}
+    for base, row in zip(original, replay):
+        if any(row[k] != v for k, v in base.items()):
+            raise ValueError("Availability replay changed the frozen control")
+        by_key[row["split"], row["days"], row["start"], row["team"]] = row
+
+    results = {}
+    for (split, days), source in _groups().items():
+        rows = _estimates(source, days)
+        inputs = []
+        for row in rows:
+            value = by_key[split, days, row["start"], row["team"]]["Silent"]
+            inputs.append(dict(row, Rotation=value, Half=(row["Paired"] + value) / 2))
+        for row, alternate in zip(rows, forecasts(inputs)):
+            row["RotationSilent"] = alternate["Rotation"]
+            row["PersistenceSilent"] = alternate["Persistence"]
+        summary = _summary(rows, (*ALL, "Persistence", "RotationSilent", "PersistenceSilent"))
+        summary["changed"] = {m: sum(r[m] != r[m + "Silent"] for r in rows)
+                              for m in ("Rotation", "Persistence")}
+        results.setdefault(days, {})[split] = summary
+    return results
+
+
+def evaluate():
+    groups = _groups()
     report = {str(days): {split: _season(groups[split, days], days) for split in ("validation", "test")}
               for days in (7, 28)}
     report["qualifies"] = qualifies(report)
@@ -103,4 +143,10 @@ def evaluate():
 
 
 if __name__ == "__main__":
-    print(json.dumps(evaluate(), allow_nan=False, indent=2))
+    if sys.argv[1:] == ["--availability"]:
+        result = availability(generate(compare_reports=True))
+    elif not sys.argv[1:]:
+        result = evaluate()
+    else:
+        sys.exit("Use --availability for the private injury replay or no arguments to rescore")
+    print(json.dumps(result, allow_nan=False, indent=2))

@@ -70,6 +70,40 @@ The [report exporter](../scripts/injury_history.R) processes [SportsDataverse in
 
 The archived column `out` counts player-game reductions on **either** side. It includes Probable, Questionable and Doubtful. Summing across teams counts each twice. There were 807 distinct applied reductions by player and game at seven days and 167 at 28 days. A missing report does not establish health. A roster inferred from games adjusts late to trades and offseason moves. In a retrospective audit, an average of 44.4 and 60.7 projected minutes per team-game went to players missing from the eventual participant list. That list was used only for diagnosis. Timestamped transactions, fresh rosters and better minute forecasts are priorities for the next preregistered study.
 
+## Same-day availability replay
+
+Would simply switching on a morning report help? We reran all 1,800 forecasts and required exact agreement with every archived control field. For each date we kept the original rolling fit and switched off the report **only at prediction time**. Persistence recomputed both its current and previous disagreements from that path. In contrast, the older NoReports experiment also retrained without reports. Every applied injury adjustment in these validation and test windows concerned a game on the issue date.
+
+Lower RMSE means a smaller typical miss in index points, with larger errors weighted more heavily. Each season has 720 weekly and 180 four-week team forecasts. The two horizons cover the same games. Team and Selected duplicate Paired and Rotation respectively. Blend duplicates Depth weekly.
+
+| Model | 7d validation | 7d test | 28d validation | 28d test |
+| --- | ---: | ---: | ---: | ---: |
+| Flat | 225.5183 | 229.5247 | 639.2322 | 663.3940 |
+| Form | 201.5218 | 203.6851 | 520.2834 | 554.0172 |
+| Adjusted | 185.4758 | 187.5598 | 471.4222 | 489.9976 |
+| Paired | 184.5304 | 186.6376 | 469.0687 | 488.3174 |
+| Drift | 224.5125 | 228.7052 | 634.0889 | 659.3242 |
+| Rotation | 179.6310 | 181.0403 | 454.1033 | 468.7314 |
+| NoReports | 179.9131 | 181.2282 | 454.4728 | 468.8803 |
+| NoMatchup | 179.2024 | 181.1910 | 452.2344 | 468.1557 |
+| Team | 184.5304 | 186.6376 | 469.0687 | 488.3174 |
+| Selected | 179.6310 | 181.0403 | 454.1033 | 468.7314 |
+| Half | 180.9160 | 182.7258 | 457.7942 | 475.1028 |
+| Depth | 178.7800 | 181.3528 | 450.5535 | 474.4389 |
+| NoMoves | 179.2911 | 181.6139 | 459.0179 | 474.2086 |
+| NoHealth | 178.7151 | 181.7365 | 449.3752 | 475.0770 |
+| Roster | 178.7196 | 181.1719 | 447.6109 | 472.9644 |
+| Blend | 178.7800 | 181.3528 | 450.2784 | 471.8001 |
+| Persistence | 179.9012 | 181.1142 | 454.5501 | 464.3320 |
+| Rotation without morning reports | 179.7445 | 181.3590 | 453.9379 | 468.8886 |
+| Persistence without morning reports | 179.9821 | 181.4340 | 454.0126 | 464.6306 |
+
+Morning reports changed 278 weekly and 58 four-week Rotation forecasts in 2025–26. Persistence changed 285 and 60 because a different prior gap can affect a later choice. Both improved test RMSE by less than 0.2% at each horizon. Both lost ground at four weeks in 2024–25 validation. Rotation's four-week test MAE also rose from 372.38 to 372.45 points.
+
+This is a proxy using archived NBA reports and historical starting roles. It does not measure a live vendor's publication delay, player matching or announced starting fives. The test season was already inspected. Retain the daily benchmark and collect prospective evidence. These errors say nothing about executable returns.
+
+Run `python3 src/persistence.py --availability` with the pinned private inputs below to print all RMSE, MAE, bias and change counts.
+
 ## Reproduction and trading decision
 
 `make verify` re-scores the archived predictions against the original checksummed inputs and verifies the public summary. `python3 src/rotation_study.py` prints the model scores and date resampling ranges. The [public summary](../web/rotation.json) includes the calendar and pairwise checks. A full fit also needs the pinned private raw captures. Run `python3 src/player_boxes.py` with the original release files, then `Rscript --vanilla scripts/injury_history.R` with the six original injury_report_YEAR.rds files (ending years 2022–27) in private/. The reference environment used R 4.6 and dplyr. Run `python3 src/rotation_study.py --build` to regenerate the rows and `python3 src/rotation_forward.py` to check the sealed projection. Revised upstream releases can fail the hash checks. The repo retains team-level outputs, with raw player and injury records kept private.
