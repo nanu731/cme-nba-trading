@@ -26,7 +26,7 @@ class Book(History):
             for code in (team, previous):
                 if code:
                     self.traded[code] = day
-        if previous != team:
+        if previous != team or kind == "opening":
             self.since[pid] = day
         self.owner[pid] = team
 
@@ -192,4 +192,4 @@ def loss(predicted, actual):
     factor = 240/sum(actual.values())
     error = sum(abs(predicted.get(p,0)-actual.get(p,0)*factor)
                 for p in predicted.keys() | actual.keys())/2
-    return error, sum(m for p,m in predicted.items() if not actual.get(p))
+    return error, sum(m for p,m in predicted.items() if p not in actual)
