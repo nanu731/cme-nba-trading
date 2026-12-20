@@ -39,8 +39,56 @@ function observe(game,start,players,recent,league) {
   }
 }
 
-function production(code,games,players,league) {
-  const minutes=new Map()
+const load={Out:0,Doubtful:.15,Questionable:.5,Probable:.9}
+const identity=name=>name.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[.’' -]/g,'')
+
+// Restrict the news adjustment to players in this team's current minutes pool.
+// A confirmed five replaces the historical starter bonus. A projection cannot
+// clear an injury. Ambiguous names and partial starting fives get no bonus.
+function adjust(code,minutes,games,{names,injuries,lineups,coverage}) {
+  const lineup=lineups.teams[code]
+  const five=lineup?.confirmed && lineup.starters.every(id=>minutes.has(id))
+  const byName=new Map()
+  for(const id of minutes.keys()){
+    if(!names[id])continue
+    const key=identity(names[id])
+    byName.set(key,byName.has(key)?null:id)
+  }
+  const status=new Map()
+  for(const row of injuries.rows){
+    if(row.code!==code)continue
+    const id=byName.get(identity(row.name))
+    if(id)status.set(id,status.has(id)?null:row.status)
+  }
+  const weights=new Map(minutes)
+  if(five){
+    for(let lag=0;lag<games.length;lag++){
+      for(const [id,m,started] of games.at(-1-lag)){
+        if(m>0 && weights.has(id))
+          weights.set(id,weights.get(id)+4*2**(-lag/5)*(Number(lineup.starters.includes(id))-started))
+      }
+    }
+  }
+  let applied=0,inactive=0
+  for(const [id,w] of weights){
+    if(lineup?.confirmed && lineup.inactive.includes(id)){
+      weights.delete(id)
+      inactive++
+    }else if(status.get(id) && !(lineup?.confirmed && lineup.starters.includes(id))){
+      const factor=load[status.get(id)]
+      if(factor===0)weights.delete(id)
+      else weights.set(id,w*factor)
+      applied++
+    }
+  }
+  const fallback=weights.size<5
+  coverage[code]={lineup:lineup?.confirmed?'confirmed':lineup?'expected':'missing',
+    usedFive:!!five && !fallback,applied:fallback?0:applied,inactive:fallback?0:inactive,fallback}
+  return fallback?minutes:weights
+}
+
+function production(code,games,players,league,news) {
+  let minutes=new Map()
   for(let lag=0;lag<games.length;lag++) {
     for(const [id,m,starter] of games.at(-1-lag)) {
       if(m>0 && players.get(id).team===code)
@@ -48,6 +96,7 @@ function production(code,games,players,league) {
     }
   }
   if(minutes.size<5) throw new Error('Insufficient active rotation')
+  if(news)minutes=adjust(code,minutes,games,news)
   let left=240
   let active=[...minutes]
   while(active.length) {
@@ -89,7 +138,7 @@ function matchup(a,b,{venue,rest},weights) {
   return x.reduce((s,v,i)=>s+weights[i]*v,0)
 }
 
-export function rotation(seed,issue,games) {
+export function rotation(seed,issue,games,news) {
   const {start,teams}=issue
   if(start<seed.start || games.length+seed.games!==issue.seasonGames ||
      games.some(g=>g.date<seed.start || g.date>=start))
@@ -105,9 +154,14 @@ export function rotation(seed,issue,games) {
     observe(game,start,players,recent,league)
   const box={}, result={7:{},28:{}}
   for(const {code} of teams) box[code]=production(code,recent[code],players,league)
+  const today={...box}
+  if(news)for(const t of teams)if(t[7].fixtures.some(f=>f.date===start))
+    today[t.code]=production(t.code,recent[t.code],players,league,news)
   for(const n of [7,28]) for(const t of teams) {
-    const estimate=t[n].fixtures.reduce((sum,f)=>
-      sum+matchup(box[t.code],box[f.opp],f,seed.weights[n]),0)
+    const estimate=t[n].fixtures.reduce((sum,f)=>{
+      const profiles=f.date===start?today:box
+      return sum+matchup(profiles[t.code],profiles[f.opp],f,seed.weights[n])
+    },0)
     if(!Number.isFinite(estimate)) throw new Error('Invalid rotation estimate')
     result[n][t.code]=estimate
   }

@@ -66,3 +66,51 @@ test('new boxes adjust rates once, exclude the issue day and never mutate the se
   game.players.home.pop()
   assert.throws(()=>rotation(seed,issue,[game]),/Incomplete/)
 })
+
+test('only today changes for matched news, including the opposing projection',()=>{
+  const start='2026-12-21',seed={start,games:0,league:[480,...Array(10).fill(0)],players:{},recent:{},weights:{}}
+  const issue={start,seasonGames:0,teams:[]}
+  for(const n of [7,28]){
+    seed.weights[n]=Array(37).fill(0)
+    seed.weights[n][3]=1
+    seed.weights[n][16]=-1
+  }
+  for(const [code,opp,base] of [['ATL','BOS',0],['BOS','ATL',10]]){
+    const lineup=[]
+    for(let i=1;i<=6;i++){
+      seed.players[base+i]=[code,0,40,i===1?50:0,...Array(11).fill(0)]
+      lineup.push([base+i,40,Number(i<=5)])
+    }
+    seed.recent[code]=[lineup]
+    const f={date:start,opp,venue:0,rest:0}
+    issue.teams.push({code,7:{fixtures:[f]},28:{fixtures:[f,{...f,date:'2027-01-01'}]}})
+  }
+  const row={code:'ATL',name:'José One',status:'Out'}
+  const news={names:{1:'Jose One'},injuries:{rows:[row]},lineups:{teams:{}},coverage:{}}
+  const run=()=>rotation(seed,issue,[],news)
+  const plain=rotation(seed,issue,[])
+  const out=run()
+  assert(out[7].ATL<0)
+  assert.equal(out[7].ATL,-out[7].BOS)
+  assert.equal(out[7].ATL,out[28].ATL)
+  assert.equal(news.coverage.ATL.applied,1)
+  news.names[2]='Jose One'
+  assert.deepEqual(run(),plain)
+  news.names[2]='Other'
+  news.injuries.rows.push(row)
+  assert.deepEqual(run(),plain)
+  news.injuries.rows.pop()
+  const lineup={confirmed:false,starters:[1,2,3,4,5],inactive:[]}
+  news.lineups.teams.ATL=lineup
+  assert.deepEqual(run(),out)
+  lineup.confirmed=true
+  assert.deepEqual(run(),plain)
+  lineup.starters=[2,3,4,5,6]
+  news.injuries.rows=[]
+  assert(run()[7].ATL<0)
+  lineup.inactive=[1]
+  assert.deepEqual(run(),out)
+  lineup.inactive=[1,2]
+  assert.deepEqual(run(),plain)
+  assert(news.coverage.ATL.fallback)
+})
