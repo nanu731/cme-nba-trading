@@ -28,7 +28,9 @@ def configuration(app):
         "WorkingDirectory":str(app),
         "EnvironmentVariables":{"PATH":f"{node}:{r}:/usr/bin:/bin:/usr/sbin:/sbin",
                                 "WRANGLER_SEND_METRICS":"false"},
-        "StartCalendarInterval":[{"Hour":10,"Minute":15},{"Hour":11,"Minute":15}],
+        # The January 17 Manchester game tips at 10:30 Eastern.
+        "StartCalendarInterval":[{"Hour":10,"Minute":15},{"Hour":11,"Minute":15},
+                                 {"Month":1,"Day":17,"Hour":10,"Minute":5}],
         "StandardOutPath":str(app/"daily.log"),
         "StandardErrorPath":str(app/"errors.log"),
         "ProcessType":"Background",

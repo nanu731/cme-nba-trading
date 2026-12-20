@@ -7,7 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -16,6 +16,7 @@ import forward
 
 
 ROOT = daily.ROOT
+LAST = date(2027, 4, 11)
 PUBLIC = ("_headers", "app.mjs", "index.html", "issued.json", "mark.svg",
           "pricing.mjs", "research.html", "study.json", "style.css")
 
@@ -59,7 +60,49 @@ def score_forward(folder, season, today):
         path = folder/f"forward-{days}.json"
         if not path.exists():
             result = forward.score(forward.read_freeze(),season,days)
-            daily.freeze(path,dict(scoredAt=clock().isoformat(),**result))
+            daily.freeze(path,dict(scoredAt=clock().isoformat(),observed=today.isoformat(),
+                                   **result))
+
+
+def seal(folder):
+    saved = folder/"seal.json"
+    hashes = {name:hashlib.sha256((folder/name).read_bytes()).hexdigest()
+              for name in ("forecast.json","audit.json")}
+    if not saved.exists():
+        daily.freeze(saved,hashes)
+    if json.loads(saved.read_bytes()) != hashes:
+        raise ValueError("Forecast or audit changed after issuance")
+    return hashes
+
+
+def due(records, today):
+    for path in sorted(records.glob("????-??-??/forecast.json")):
+        folder = path.parent
+        for days in forward.DAYS:
+            end = date.fromisoformat(folder.name) + timedelta(days=days)
+            if end <= min(today,LAST+timedelta(days=1)) and not (folder/f"score-{days}.json").exists():
+                yield folder, days
+
+
+def score_due(pending, season, observations, today):
+    errors = []
+    for folder, days in pending:
+        try:
+            if not (folder/"seal.json").exists():
+                raise ValueError("No issuance digest")
+            hashes = seal(folder)
+            issued = json.loads((folder/"forecast.json").read_bytes())
+            if issued["start"] != folder.name:
+                raise ValueError("Unexpected forecast day")
+            original = frozen_season(folder,issued)
+            result = daily.score_window(issued,original,season,days,today)
+            daily.freeze(folder/f"score-{days}.json",dict(scoredAt=clock().isoformat(),
+                         originHashes=hashes, observed=today.isoformat(), observations=observations,
+                         **result))
+        except (ValueError, OSError, KeyError) as error:
+            errors.append(f"{folder.name}/{days}d unresolved ({error})")
+    if errors:
+        raise ValueError(", ".join(errors))
 
 
 def frozen_season(folder, issued):
@@ -72,14 +115,18 @@ def frozen_season(folder, issued):
     return season
 
 
+def audit_inputs(folder, patches):
+    return dict(bridged=patches, inputs={
+        p.name:hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in folder.iterdir() if p.name in daily.FILES or p.name.startswith("summary_")})
+
+
 def issue(folder, today):
     # An interrupted first run may already have sealed the source files.
     audit_path = folder/"audit.json"
     season, patches = daily.collect(folder, clock(), fetch=not audit_path.exists())
     result = daily.plan(daily.previous_seasons()+season, clock())
-    audit = dict(bridged=patches, inputs={
-        p.name:hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in folder.iterdir() if p.name in daily.FILES or p.name.startswith("summary_")})
+    audit = audit_inputs(folder, patches)
     tips = [datetime.fromisoformat(r["date"].replace("Z","+00:00"))
             for r in daily.csv_rows(folder/"nba_schedule_2027.csv")
             if r["game_date"] == today.isoformat() and r["season_type"] == "2"
@@ -97,10 +144,21 @@ def issue(folder, today):
 def run(records, wrangler=None):
     now = clock()
     today = daily.origin(now)
-    if today.isoformat() > "2027-04-11":
-        print("2026–27 regular season closed. No further collection.")
-        return
     folder = records/today.isoformat()
+    if today > LAST:
+        pending = list(due(records,today))
+        if not pending or today > LAST+timedelta(days=3):
+            print("2026–27 regular season closed. No further collection.")
+            return
+        # Reconcile the last complete forecast windows without creating a new issue.
+        folder.mkdir(parents=True,exist_ok=True)
+        path = folder/"audit.json"
+        season, patches = daily.collect(folder,now,fetch=not path.exists())
+        audit = audit_inputs(folder,patches)
+        if not daily.freeze(path,audit) and audit != json.loads(path.read_bytes()):
+            raise ValueError("Closing inputs differ from saved audit")
+        score_due(pending,season,audit["inputs"],today)
+        return
     folder.mkdir(parents=True,exist_ok=True)
     forecast = folder/"forecast.json"
     season = None
@@ -116,6 +174,7 @@ def run(records, wrangler=None):
     issued = json.loads(forecast.read_bytes())
     if issued["start"] != today.isoformat():
         raise ValueError("Unexpected forecast day")
+    seal(folder)
     summary = record_paper(records,forecast)
     print(json.dumps(summary),flush=True)
     view = daily.public_snapshot(issued,summary)
@@ -134,6 +193,13 @@ def run(records, wrangler=None):
             score_forward(records,season or frozen_season(folder,issued),today)
     except Exception as error:
         failed.append("forward scoring "+str(error))
+    try:
+        pending = list(due(records,today))
+        if pending:
+            inputs = json.loads((folder/"audit.json").read_bytes())["inputs"]
+            score_due(pending,season or frozen_season(folder,issued),inputs,today)
+    except Exception as error:
+        failed.append("daily scoring "+str(error))
     if not (folder/"supplement.json").exists():
         try:
             supplement(folder)

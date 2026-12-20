@@ -138,7 +138,8 @@ class DailyTest(unittest.TestCase):
         settings=configuration(root)
         args=settings["ProgramArguments"]
         self.assertEqual(Path(args[args.index("--records")+1]).parent,root/"private")
-        self.assertEqual(settings["StartCalendarInterval"],[{"Hour":10,"Minute":15},{"Hour":11,"Minute":15}])
+        self.assertEqual(settings["StartCalendarInterval"],[{"Hour":10,"Minute":15},{"Hour":11,"Minute":15},
+                         {"Month":1,"Day":17,"Hour":10,"Minute":5}])
 
 
 class DailyOutcomeTest(unittest.TestCase):
@@ -170,3 +171,33 @@ class DailyOutcomeTest(unittest.TestCase):
                         [prior, dict(last, neutral=True)], [prior, dict(last, h=None)]]:
             with self.assertRaises(ValueError):
                 score_window(self.issued, self.slate, changed, 7, date(2027,4,12))
+
+    def test_april_close_scores_once_without_issuing_or_logging_a_trade(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+        import daily, run_daily, json
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = root/self.issued["start"]
+            daily.freeze(first/"forecast.json", self.issued)
+            daily.freeze(first/"audit.json", {"inputs":{}})
+            run_daily.seal(first)
+            now = datetime(2027,4,12,15,tzinfo=timezone.utc)
+            with patch("run_daily.clock",return_value=now), \
+                 patch("daily.collect",return_value=(self.observed, [])), \
+                 patch("run_daily.frozen_season",return_value=self.slate), \
+                 patch("run_daily.issue") as issue, patch("run_daily.record_paper") as paper:
+                run_daily.run(root)
+                score = first/"score-7.json"
+                original = score.read_bytes()
+                self.assertEqual(json.loads(original)["activeTeams"], 2)
+                run_daily.run(root)
+                self.assertEqual(original, score.read_bytes())
+                self.assertFalse((first/"score-28.json").exists())
+                issue.assert_not_called()
+                paper.assert_not_called()
+            (first/"forecast.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                run_daily.seal(first)
