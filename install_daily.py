@@ -23,7 +23,7 @@ def configuration(app):
     return {
         "Label": LABEL,
         "ProgramArguments":[sys.executable, "-B", str(app/"run_daily.py"),
-                            "--records", str(app/"records"),
+                            "--records", str(app/"private/records"),
                             "--wrangler", str(app/"node_modules/.bin/wrangler")],
         "WorkingDirectory":str(app),
         "EnvironmentVariables":{"PATH":f"{node}:{r}:/usr/bin:/bin:/usr/sbin:/sbin",
@@ -47,7 +47,7 @@ def install(wrangler_modules):
         shutil.copyfile(ROOT/"web"/file,APP/"web"/file)
     shutil.copytree(ROOT/"private/rlib",APP/"private/rlib",symlinks=True)
     shutil.copytree(wrangler_modules,APP/"node_modules",symlinks=True)
-    shutil.copytree(ROOT/"private/records",APP/"records")
+    shutil.copytree(ROOT/"private/records",APP/"private/records")
     commit = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True)
     (APP/"revision.txt").write_text(commit)
     PLIST.parent.mkdir(exist_ok=True)

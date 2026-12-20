@@ -130,3 +130,12 @@ class DailyTest(unittest.TestCase):
             (folder/"nba_schedule_2027.csv").write_text("later replacement")
             with self.assertRaisesRegex(ValueError, "changed"):
                 frozen_season(folder,{})
+
+    def test_agent_records_are_under_the_journal_private_root(self):
+        from install_daily import configuration
+        from pathlib import Path
+        root=Path("/tmp/Courtline")
+        settings=configuration(root)
+        args=settings["ProgramArguments"]
+        self.assertEqual(Path(args[args.index("--records")+1]).parent,root/"private")
+        self.assertEqual(settings["StartCalendarInterval"],[{"Hour":10,"Minute":15},{"Hour":11,"Minute":15}])
