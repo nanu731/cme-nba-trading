@@ -2,7 +2,16 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
-## Daily release
+## Research and forecast comparison
+
+- Resumed from b26a635. The NBA Futures Research chat completed four passes using the owner's Google Doc method. The first two responses exceeded the thread reader's text limit. The final response explicitly recovered the missing conclusions. [Research and economic review](RESEARCH.md) combines the report with primary-source checks and independent calculations. The conflicting daily settlement windows remain unresolved.
+- [Published release](https://e8ee8b69.cme-nba-trading.pages.dev/) and the installed job use b61e36f. Verified the production script, comparisons and daily JSON byte for byte. The Mac run exited successfully, kept the same forecast and one journal batch with 30 null quotes and zero fills. A fresh isolated run with the installed environment reproduced every public team comparison from downloaded inputs. The public December 20 challengers were calculated separately at 05:43:48 UTC. They will not count as original forecasts.
+- The Backtest page shows the schedule benchmark, model differences by team and date, block resampling and the March 10 reversal. Daily compares all four active models. Calendar compares dated scenarios, inspects each game and tests an equal-size Micro pair with explicit costs. It cannot identify actual listings or certify a fixing. No quote access, expenditure, trades or estimated returns.
+- Reviewers found conflicts in monthly expiries, shared finals, starting levels, one-sided fixture dates and scoring incomplete sets of competing forecasts. Added rejection tests for these cases. Cross-checked two historical origins for all 30 teams including challenger values, plus one-day scores for eight and ten active teams. Original study and separate December 21 forecasts still reproduce.
+- 37 Python tests, 35 Node tests, R source checks and offline reproduction passed. Headless Chrome verified production controls, calendar, all 60 forecast comparisons, sensitivity details and five viewports. A canceled favicon reload during rapid navigation is tracked separately from image failures. Both visible logos decoded successfully.
+- Next evidence comes from scoring the December 20 issue-day games on or after December 21. Compare the first fully synchronized challengers on subsequent issues. Inspect failures and eventual scores in the [private job records](DAILY.md). Keep official-index reconciliation and missing market inputs separate from basketball performance.
+
+## Initial daily release
 
 - Resumed at 4bb7745. [The installed job](DAILY.md) at 609635a runs at 10:15 a.m. and 11:15 a.m. Mac local time with an additional early attempt on January 17. It publishes the first dated issue to [Cloudflare Pages](https://cme-nba-trading.pages.dev/) and keeps all raw captures and scoring records private. The Mac must be logged in and able to reach its sources.
 - [December 20 deployment](https://681d9fa4.cme-nba-trading.pages.dev/) contains 60 team forecasts from 414 current-season finals. HTTP 200, no-cache and the deployed daily file's SHA-256 matched expectations. Chrome verified the 60 daily and 60 archived projections, stale and missing data, paper status, prices, keyboard, navigation and five screen widths.

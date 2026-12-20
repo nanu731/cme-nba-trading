@@ -6,6 +6,8 @@ Courtline estimates how much each NBA team could contribute to its performance i
 
 ## What to inspect
 
+[Read the economics and forecast review](RESEARCH.md) or [compare two fixing dates](https://cme-nba-trading.pages.dev/#calendar). The calendar uses the latest issued basketball projections. It makes no claims about whether a contract is listed or executable. The Daily model comparison orders all 30 teams by the absolute gap between Paired and Adjusted.
+
 1. Open **Daily** for the latest seven- and 28-day forecasts and paper coverage. The first issue used 414 current-season finals through December 19, 2026. [The daily job](DAILY.md) saves missing quotes without simulated fills. See [the access review](DATA_ACCESS.md), [paper rules](PAPER.md) and [NBA source checks](NBA_SOURCES.md).
 2. Select a team in **Archive**. Inspect the projected change, range, schedule, game history and [drivers of each team's fluctuations](TEAMS.md). This retrospective snapshot uses games through December 18, 2026.
 3. **Test a price** on the archive with hypothetical or permitted inputs. Use an all-in fee in dollars and total slippage beyond the quoted side in points. One point is worth $0.10 for a Micro or $10 for a standard. The calculator reports both sides, the strict whole-point thresholds and, where calibrated, uncertainty. No values are sent to a server.
