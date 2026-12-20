@@ -12,7 +12,7 @@ from run_daily import PUBLIC, ROOT
 LABEL = "com.nanu731.courtline.daily"
 APP = Path.home()/"Library/Application Support/Courtline"
 PLIST = Path.home()/"Library/LaunchAgents"/(LABEL+".plist")
-PROGRAM = ("daily.py","run_daily.py","forecast.py","ingest.py","study.py","forward.py",
+PROGRAM = ("daily.py","run_daily.py","forecast.py","ingest.py","study.py","forward.py","compare_windows.py",
            "forward.json","windows.csv","sources.json","basketball.json.gz","nba_sources.R",
            "paper.mjs","replay.mjs")
 

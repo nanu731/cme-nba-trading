@@ -60,6 +60,10 @@ class DailyTest(unittest.TestCase):
         self.assertEqual(len(output["teams"]),30)
         sas=next(t for t in output["teams"] if t["code"]=="SAS")
         self.assertAlmostEqual(sas["7"]["estimate"],255.79579836,5)
+        self.assertEqual(set(sas["7"]["benchmarks"]), {"Drift","Form","Adjusted"})
+        for window in ["7","28"]:
+            self.assertAlmostEqual(sum(t[window]["estimate"] for t in output["teams"]),
+                                   sum(t[window]["benchmarks"]["Drift"] for t in output["teams"]))
         self.assertEqual(sas["7"]["fixtures"][-1]["date"],"2026-12-25")
         with self.assertRaises(ValueError):
             plan(games,datetime(2026,12,20,16,tzinfo=timezone.utc))
@@ -167,6 +171,21 @@ class DailyOutcomeTest(unittest.TestCase):
         self.assertEqual(result["activeTeams"], 2)
         self.assertEqual(result["activeCoverage"], .5)
         self.assertAlmostEqual(result["flatRmse"], result["rmse"])
+        self.assertIsNone(result["benchmarkRmse"])
+        self.assertEqual(result["activeWidth"],148)
+        self.assertEqual(result["activeIntervalScore"],153)
+
+    def test_benchmarks_come_from_issue_only_and_cannot_be_partially_scored(self):
+        from daily import score_window
+        a = self.issued["teams"]
+        for t in a:
+            t["7"]["benchmarks"] = dict(Drift=0,Form=0,Adjusted={"BOS":72,"DEN":-75}.get(t["code"],0))
+        result=score_window(self.issued,self.slate,self.observed,7,date(2027,4,12))
+        self.assertEqual(result["benchmarkRmse"]["Adjusted"],0)
+        self.assertEqual(result["benchmarkRmse"]["Drift"],result["flatRmse"])
+        del a[0]["7"]["benchmarks"]
+        with self.assertRaises(ValueError):
+            score_window(self.issued,self.slate,self.observed,7,date(2027,4,12))
 
     def test_swapped_venue_changed_rest_or_incomplete_final_cannot_be_scored(self):
         from daily import score_window

@@ -14,6 +14,7 @@ import numpy as np
 
 import ingest
 import forward
+from compare_windows import league_drift
 from forecast import project
 from study import bounds, profiles
 
@@ -119,6 +120,7 @@ def plan(games, now):
         raise ValueError("Missing team history")
     with (ROOT/"windows.csv").open() as handle:
         validation = [r for r in csv.DictReader(handle) if r["split"]=="validation"]
+    drift = league_drift(games, day)
     for n in (7,28):
         residuals = [(int(r["actual"])-float(r["Paired"])) / np.sqrt(int(r["games"]))
                      for r in validation if int(r["days"])==n and int(r["games"])]
@@ -130,6 +132,8 @@ def plan(games, now):
             fixtures = [dict(date=f["date"],opp=f["opp"],venue=f["venue"],
                              rest=f["rest"],change=f["Paired"]) for f in p["fixtures"]]
             teams[team][str(n)] = dict(estimate=p["Paired"],low=float(low),high=float(high),
+                                       benchmarks=dict(Drift=drift*p["games"],Form=p["Form"],
+                                                       Adjusted=p["Adjusted"]),
                                        fixtures=fixtures,games=len(fixtures))
     return dict(issuedUtc=now.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z"),
                 start=day, through=(start-timedelta(days=1)).isoformat(), model="Paired",
@@ -160,7 +164,25 @@ def score_window(issued, original, observed, days, today):
     result = forward.metrics(estimates, games)
     rows = result["teams"].values()
     active = [r for r in rows if r["games"]]
+    # The first release had no sealed competitors. Never reconstruct them after tip.
+    benchmarks = {t["code"]:t[str(days)].get("benchmarks") for t in issued["teams"]}
+    baseline = None
+    if any(b is not None for b in benchmarks.values()):
+        if any(not isinstance(b,dict) or set(b)!={"Drift","Form","Adjusted"}
+               or not all(np.isfinite(v) for v in b.values()) for b in benchmarks.values()):
+            raise ValueError("Incomplete forecast benchmarks")
+        for code, row in result["teams"].items():
+            row["benchmarks"] = benchmarks[code]
+        baseline = {name:sqrt(mean((r["benchmarks"][name]-r["actual"])**2 for r in rows))
+                    for name in ("Drift","Form","Adjusted")}
+    # Central 80% interval score. Penalize misses by 2 / (1 - .8) = 10.
+    def interval_score(r):
+        return r["high"]-r["low"] + 10*max(0,r["low"]-r["actual"],r["actual"]-r["high"])
+
     return dict(start=issued["start"], days=days, endExclusive=end.isoformat(), **result,
+                benchmarkRmse=baseline,
+                activeWidth=mean(r["high"]-r["low"] for r in active) if active else None,
+                activeIntervalScore=mean(interval_score(r) for r in active) if active else None,
                 flatRmse=sqrt(mean(r["actual"]**2 for r in rows)), activeTeams=len(active),
                 activeCoverage=mean(r["low"] <= r["actual"] <= r["high"] for r in active)
                 if active else None)
