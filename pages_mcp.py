@@ -107,6 +107,26 @@ def deploy(folder,codex):
           form.set("manifest",JSON.stringify(data.manifest));
           form.set("branch","main");
           form.set("_headers",new Blob([data.headers],{type:"text/plain"}),"_headers");
+          // Route only public research snapshots. All UI assets remain static.
+          const domain=check(await cloudflare.request({method:"GET",path:"/accounts/"+accountId+"/workers/subdomain"})).subdomain;
+          const origin="https://courtline-nba-daily."+domain+".workers.dev";
+          const include=["/daily.json","/checks.json","/trend.json","/status.json"];
+          const routes=JSON.stringify({version:1,include,exclude:[]});
+          const src=`export default {async fetch(request,env){
+            const path=new URL(request.url).pathname;
+            if(!${JSON.stringify(include)}.includes(path))return env.ASSETS.fetch(request);
+            if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405});
+            const data=await fetch(${JSON.stringify(origin)}+path,{redirect:"manual"});
+            return new Response(request.method==="HEAD"?null:data.body,{status:data.status,
+              headers:{"Content-Type":"application/json","Cache-Control":"no-cache",
+                "Content-Security-Policy":"default-src 'none'","X-Content-Type-Options":"nosniff",
+                "X-Courtline-Source":"worker"}});
+          }}`;
+          const worker=new FormData();
+          worker.set("metadata",JSON.stringify({main_module:"desk.js"}));
+          worker.set("desk.js",new Blob([src],{type:"application/javascript+module"}),"desk.js");
+          form.set("_worker.bundle",await new Response(worker).blob(),"_worker.bundle");
+          form.set("_routes.json",new Blob([routes],{type:"application/json"}),"_routes.json");
           const deployment=check(await cloudflare.request({method:"POST",path:root+"/deployments",body:form}));
           return {url:deployment.url,environment:deployment.environment,id:deployment.id};
         """,dict(manifest=manifest,headers=(folder/"_headers").read_text()))

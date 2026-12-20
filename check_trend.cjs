@@ -76,6 +76,7 @@ async function run(){
     const invalid=structuredClone(days)
     invalid[0].rows.pop()
     await page.route('**/trend.json',r=>r.fulfill({json:{days:invalid}}),{times:1})
+    await page.waitForLoadState('networkidle')
     await page.reload()
     await get('#trendStatus button').waitFor()
     assert(await get('#daily tbody').isVisible())
@@ -90,6 +91,7 @@ async function run(){
       closed.push({date:new Date(Date.parse(day.date)+86400000).toISOString().slice(0,10),rows:day.rows})
     }
     await page.route('**/trend.json',r=>r.fulfill({json:{days:closed}}),{times:1})
+    await page.waitForLoadState('networkidle')
     await page.reload()
     await get('#trendPlot svg').waitFor()
     assert.match(await get('#trendForecast').innerText(),/Regular season complete/)
