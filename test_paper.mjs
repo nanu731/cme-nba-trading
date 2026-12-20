@@ -165,19 +165,44 @@ test('a revised expiry under a different weekly digit cannot reuse a still-open 
   assert.equal(second.pending, 1)
 })
 
-function monthlyPair() {
+function monthlyPair(others = []) {
   const journal = setup()
   const { put } = journal
   const expiry = '2027-01-04T15:00:00Z'
   const ids = [{ product: 'BOSBM', size: 'micro', securityId: '123' },
-    { product: 'BOSB', size: 'standard', securityId: '456' }]
+    { product: 'BOSB', size: 'standard', securityId: '456' }, ...others]
   put('authorized', { ...permission, validUntil: '2027-02-01T00:00:00Z' })
   put('instruments', ids.map(id => ({ ...instrument, ...id, lastTradeAt: expiry })))
   put('quotes', ids.map(id => ({ ...quote, ...id, expiry })))
-  put('basis', ids.map(id => ({ ...basis, ...id, expiry, gameDates: ['2026-12-21', '2026-12-22'] })))
+  const bases = ids.map(id => ({ ...basis, ...id, expiry, gameDates: ['2026-12-21', '2026-12-22'] }))
+  put('basis', bases)
   const finals = ids.map(id => ({ ...final, ...id, expiry, publishedAt: expiry }))
-  return { ...journal, finals, at: Date.parse(expiry) }
+  return { ...journal, bases, finals, at: Date.parse(expiry) }
 }
+
+test('conflicting starting levels or forecasts skip only the affected team and fixing', () => {
+  for (const conflict of [{ level: 6000 }, { otherChange: 4 }, { level: 6000, otherChange: 1505 }]) {
+    const { put, run, read, bases } = monthlyPair([{ team: 'CHI', product: 'CHIBM', securityId: '789' }])
+    put('basis', [bases[0], { ...bases[1], ...conflict }, bases[2]])
+    const summary = run()
+    assert.equal(summary.decisions, 1)
+    assert.equal(summary.reasons.conflicting_basis, 2)
+    const { rows } = read()[0]
+    assert.equal(rows.find(row => row.team === 'CHI').side, 'long')
+    assert.ok(rows.filter(row => row.team === 'BOS').every(row => row.quote === null && !row.side))
+    put('basis', bases)
+    assert.deepEqual(run(), summary)
+  }
+})
+
+test('a shared valuation allows different costs and excludes invalid rows from comparison', () => {
+  const { put, run, bases } = monthlyPair()
+  put('basis', [bases[0], { ...bases[1], entryUSD: 5, settlementUSD: 2, slip: 1 }])
+  assert.equal(run().decisions, 2)
+  const other = monthlyPair()
+  other.put('basis', [bases[0], { ...bases[1], level: 6000, verified: false }])
+  assert.equal(other.run().decisions, 1)
+})
 
 test('a later listing cannot change the termination already frozen for the other size', () => {
   const { put, run, finals } = monthlyPair()

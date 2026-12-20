@@ -92,7 +92,7 @@ function dailyRows(dir, day, auth, previous, clock) {
   const now = clock()
   if (now >= time(auth.validUntil)) return gaps('no_entitlement')
   const earlier = Array.from(previous.values(), r => r.instrument)
-  return Array.from(teams).flatMap(team => {
+  const rows = Array.from(teams).flatMap(team => {
     const contracts = listings.filter(d => d.team === team)
     if (!contracts.length) return [{ team, quote: null, reason: 'no_instrument' }]
     return contracts.map(d => {
@@ -115,6 +115,18 @@ function dailyRows(dir, day, auth, previous, clock) {
         return skip('invalid_inputs')
       }
     })
+  })
+
+  // Compare only validated candidates from this issue. Each contract keeps its own book and costs.
+  const fixing = r => r.team + '/' + time(r.forecast.expiry)
+  const candidates = Map.groupBy(rows.filter(r => r.side), fixing)
+  return rows.map(r => {
+    if (!r.side) return r
+    const group = candidates.get(fixing(r))
+    if (group.some(other => other.basis.level !== r.basis.level || other.forecast.fair !== r.forecast.fair)) {
+      return { team: r.team, instrument: r.instrument, quote: null, reason: 'conflicting_basis' }
+    }
+    return r
   })
 }
 
