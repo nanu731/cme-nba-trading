@@ -197,6 +197,28 @@ class DailyOutcomeTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 score_window(self.issued, self.slate, changed, 7, date(2027,4,12))
 
+    def test_game_day_only_matches_that_days_players_and_preserves_components(self):
+        from daily import score_window
+        self.issued.update(start="2027-04-11",through="2027-04-10")
+        for t in self.issued["teams"]:
+            t["7"]["fixtures"] = []
+            if t["code"] in ("BOS","DEN"):
+                t["7"]["fixtures"].append(dict(date="2027-04-11",change=0,
+                    opp="DEN" if t["code"]=="BOS" else "BOS"))
+        result=score_window(self.issued,self.slate,self.observed,1,date(2027,4,12))
+        self.assertEqual(result["activeTeams"],2)
+        self.assertEqual(result["mae"]["Paired"],73.5)
+        self.assertEqual(result["teams"]["BOS"]["parts"]["Result"],50)
+        self.assertEqual(result["teams"]["DEN"]["actual"],-75)
+        self.assertNotIn("Adjusted",result["mae"])
+        with self.assertRaises(ValueError):
+            score_window(self.issued,self.slate,self.slate,1,date(2027,4,12))
+        with self.assertRaises(ValueError):
+            score_window(self.issued,[],[],1,date(2027,4,12))
+        for t in self.issued["teams"]:
+            t["7"]["fixtures"] = []
+        self.assertIsNone(score_window(self.issued,[],[],1,date(2027,4,12))["mae"])
+
     def test_april_close_scores_once_without_issuing_or_logging_a_trade(self):
         from tempfile import TemporaryDirectory
         from pathlib import Path

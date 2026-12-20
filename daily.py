@@ -131,6 +131,9 @@ def plan(games, now):
             low, high = bounds(p["Paired"],p["games"],quantiles)
             fixtures = [dict(date=f["date"],opp=f["opp"],venue=f["venue"],
                              rest=f["rest"],change=f["Paired"]) for f in p["fixtures"]]
+            if n==7 and fixtures and fixtures[0]["date"]==day:
+                first=p["fixtures"][0]
+                fixtures[0]["benchmarks"]=dict(Drift=drift,Form=first["Form"],Adjusted=first["Adjusted"])
             teams[team][str(n)] = dict(estimate=p["Paired"],low=float(low),high=float(high),
                                        benchmarks=dict(Drift=drift*p["games"],Form=p["Form"],
                                                        Adjusted=p["Adjusted"]),
@@ -141,10 +144,41 @@ def plan(games, now):
                 teams=list(teams.values()))
 
 
+def score_games(issued, games):
+    """Compare each active team to its own pregame call once, on the issue date."""
+    expected = {t["code"]:f for t in issued["teams"] for f in t["7"].get("fixtures",[])
+                if f["date"]==issued["start"]}
+    rows = {}
+    for g in games:
+        if g["h"] is None or g["a"] is None:
+            raise ValueError("Incomplete final boxes")
+        for side,other in (("home","away"),("away","home")):
+            code = g[side]
+            f = expected.get(code)
+            if not f or f["opp"]!=g[other] or code in rows:
+                raise ValueError("Unmatched game-day forecast")
+            parts = forward.contributions(g[side[0]],g[other[0]])
+            predictions = dict(Flat=0,Paired=f["change"],**f.get("benchmarks",{}))
+            rows[code]=dict(opp=f["opp"],estimates=predictions,parts=parts,actual=sum(parts.values()))
+    if rows.keys()!=expected.keys():
+        raise ValueError("Missing game-day outcome")
+    scores = dict(start=issued["start"],days=1,activeTeams=len(rows),teams=rows,mae=None,rmse=None)
+    if rows:
+        models = set(next(iter(rows.values()))["estimates"])
+        if any(set(row["estimates"])!=models for row in rows.values()):
+            raise ValueError("Partial game-day baselines")
+        scores.update(mae={},rmse={})
+        for model in sorted(models):
+            errors=[row["estimates"][model]-row["actual"] for row in rows.values()]
+            scores["mae"][model]=mean(map(abs,errors))
+            scores["rmse"][model]=sqrt(mean(e*e for e in errors))
+    return scores
+
+
 def score_window(issued, original, observed, days, today):
     start = date.fromisoformat(issued["start"])
     end = start + timedelta(days=days)
-    if (days not in forward.DAYS or today < end
+    if (days not in (1,*forward.DAYS) or today < end
             or end > date.fromisoformat(issued["lastRegularGame"]) + timedelta(days=1)):
         raise ValueError("Require a complete, closed regular-season window")
 
@@ -155,6 +189,8 @@ def score_window(issued, original, observed, days, today):
     if issued["through"] != (start-timedelta(days=1)).isoformat() or slate(original) != slate(observed):
         raise ValueError("Changed schedule including prior rest day")
     games = [g for g in observed if issued["start"] <= g["date"] < end.isoformat()]
+    if days==1:
+        return score_games(issued,games)
     counts = Counter(g[side] for g in games for side in ("home", "away"))
     estimates = {t["code"]: {k:t[str(days)][k] for k in ("estimate","low","high","games")}
                  for t in issued["teams"]}

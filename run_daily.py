@@ -78,7 +78,7 @@ def seal(folder):
 def due(records, today):
     for path in sorted(records.glob("????-??-??/forecast.json")):
         folder = path.parent
-        for days in forward.DAYS:
+        for days in (1,*forward.DAYS):
             end = date.fromisoformat(folder.name) + timedelta(days=days)
             if end <= min(today,LAST+timedelta(days=1)) and not (folder/f"score-{days}.json").exists():
                 yield folder, days
