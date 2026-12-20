@@ -15,7 +15,7 @@
   <header><div class="container bar">
     <a class="logo" href="#daily"><img src="mark.svg" width="32" height="32" alt="">Courtline</a>
     <nav aria-label="Sections">
-      <a href="#daily">Daily</a><a href="#calendar">Calendar</a><a href="#outlook">Archive</a><a href="#forward">Forward</a><a href="#backtest">Backtest</a>
+      <a href="#daily">Daily</a><a href="#checks">Index checks</a><a href="#calendar">Calendar</a><a href="#outlook">Archive</a><a href="#forward">Forward</a><a href="#backtest">Backtest</a>
       <a href="/research.html">Research</a>
     </nav>
     <span class="mode">Research only</span>
@@ -83,6 +83,38 @@
       <section id="backtest" hidden></section>
       <section id="forward" class="paper" hidden></section>
       <section id="daily" aria-label="Daily forecasts" hidden></section>
+      <section id="checks" aria-label="Daily FSPI index checks" hidden>
+        <p class="paper ahead" id="checkLoad" role="status">Loading index checks…</p>
+        <div id="checkView" hidden>
+          <p class="note" id="checkStale" role="status" hidden>Stale index checks · A newer close is due. <button>Reload the checks</button></p>
+          <div class="paper dates">
+            <div aria-live="polite">
+              <h2 id="checkCoverage"></h2>
+              <p class="note" id="checkReason"></p>
+              <p class="note" id="checkTime"></p>
+            </div>
+            <label>Close date<select id="checkDate"></select></label>
+          </div>
+          <p class="note" id="checkRisk" hidden>Methodology review needed for this close. These estimates assume the December 15 scoring rules still apply after the <a href="https://www.cftc.gov/filings/orgrules/rules12152670557.pdf#page=2">December 31 amendment</a>.</p>
+          <div class="paper">
+            <div class="ahead">
+              <h2 id="checkTitle">Estimated index levels</h2>
+              <p>7,500 base + regular-season points + NBA Cup Final adjustment</p>
+            </div>
+            <div class="scroll" tabindex="0" role="region" aria-labelledby="checkTitle">
+              <table><thead><tr>
+                <th scope="col"><button data-check-sort="code">Team</button></th>
+                <th scope="col">Base</th>
+                <th scope="col"><button data-check-sort="regular">Regular</button></th>
+                <th scope="col"><button data-check-sort="cup">Cup</button></th>
+                <th scope="col"><button data-check-sort="estimate">Estimate</button></th>
+                <th scope="col"><button data-check-sort="status">Official<span class="fullName"> input</span></button></th>
+              </tr></thead><tbody id="checkRows"></tbody></table>
+            </div>
+            <p class="footnote">Late results and corrections can change the official close. Official values and discrepancy flags stay private. <a href="/research.html#officialClose">How the estimates work</a></p>
+          </div>
+        </div>
+      </section>
       <section id="calendar" aria-label="Compare fixing dates" hidden>
         <p class="paper ahead" id="noCalendar" hidden>Two complete dates are unavailable. <a href="#daily">Check the daily issue</a></p>
         <div id="calendarView">

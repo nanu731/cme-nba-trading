@@ -212,8 +212,17 @@ function forwardTest() {
       signed(r.low,0)+' to '+signed(r.high,0)]))+'</div>'
 }
 const eastern = new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'})
+const central = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago'})
+const centralTime = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hourCycle:'h23',hour:'2-digit',minute:'2-digit'})
+let checks
 function checkFreshness(){
-  $('#stale').hidden=($('#daily').hidden && $('#calendar').hidden)||!daily||eastern.format(new Date())===daily.start
+  const now=new Date()
+  $('#stale').hidden=($('#daily').hidden && $('#calendar').hidden)||!daily||eastern.format(now)===daily.start
+  if (!checks) return
+  // At 9 a.m. Chicago time, yesterday replaces the day before as the latest due close.
+  const due=day(central.format(now))-(centralTime.format(now)<'09:00'?2:1)
+  $('#checkStale').hidden=due<day(checks.days[0].date) ||
+    checks.days.some(d=>day(d.date)===due && Date.parse(d.dueUtc)<=Date.parse(checks.checkedUtc))
 }
 function completeDaily(d) {
   const count = n => Number.isInteger(n) && n>=0
@@ -231,7 +240,7 @@ function completeDaily(d) {
 
 function dailyForecast(){
   if (!daily) {
-    $('#daily').innerHTML='<p class="paper ahead">Daily forecasts unavailable. <a href="./">Retry</a> or <a href="#outlook">open the archive</a>.</p>'
+    $('#daily').innerHTML='<p class="paper ahead">Daily forecasts unavailable. <a href="./">Retry</a>, <a href="#checks">view index checks</a> or <a href="#outlook">open the archive</a>.</p>'
     return
   }
   const {start,through,issuedUtc,seasonGames,lastRegularGame,paper:log}=daily
@@ -271,6 +280,7 @@ function dailyForecast(){
     '<p><strong>'+(missing?log.skipped+' missing quotes':log.skipped+' skipped')+' · '+log.decisions+' decisions'+(missing?' · 0 fills':'')+'</strong></p>'+
     (missing?'<p>The log records each missing quote. We have no permission to capture live bids and asks.</p>':'')+
     '<p>'+log.scored+' decisions scored to date. '+(log.scored===0?'Net result unknown.':'')+'</p>'+
+    '<p><a href="#checks">View index checks →</a></p>'+
     '<p><a href="#calendar">Compare two fixing dates →</a></p></div>'+
     '<p class="footnote">Issued '+label(day(issuedUtc.slice(0,10)),true)+' at '+issuedUtc.slice(11,16)+' UTC. Game forecasts exclude futures prices and official index levels.</p></aside>'
   if(ready) $('#compare').onclick=()=>{
@@ -278,6 +288,82 @@ function dailyForecast(){
     dailyForecast()
     $('#compare').focus({preventScroll:true})
   }
+}
+
+const inputLabels={no_license:'No license',pending_publication:'Pending',missing:'Missing',invalid:'Invalid',private:'Private'}
+function completeChecks(snapshot) {
+  const utc=s=>typeof s==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(s) && Number.isFinite(Date.parse(s))
+  return utc(snapshot.checkedUtc) && Array.isArray(snapshot.days) && snapshot.days.length &&
+    snapshot.days.every((d,i)=>{
+      const due=new Date(d.dueUtc)
+      return utc(d.dueUtc) && labelISO(day(d.date))===d.date && (!i || d.date>snapshot.days[i-1].date) &&
+        central.format(due)===labelISO(day(d.date)+1) && centralTime.format(due)==='09:00' && due.getTime()%60000===0 &&
+        typeof d.methodReview==='boolean' && d.rows.length===30 && new Set(d.rows.map(r=>r.code)).size===30 &&
+        d.rows.every(r=>typeof r.code==='string' && Object.hasOwn(names,r.code) &&
+          [r.regular,r.cup,r.estimate].every(Number.isSafeInteger) && r.estimate===7500+r.regular+r.cup &&
+          typeof r.status==='string' && Object.hasOwn(inputLabels,r.status) &&
+          (r.status==='pending_publication')===(due.getTime()>Date.parse(snapshot.checkedUtc)))
+    })
+}
+
+async function loadChecks(){
+  const notice=$('#checkLoad')
+  try {
+    const response=await fetch('checks.json',{cache:'no-cache'})
+    if (!response.ok) throw new Error('Checks unavailable')
+    const snapshot=await response.json()
+    if (!completeChecks(snapshot)) throw new Error('Incomplete checks')
+    checks=snapshot
+  } catch {
+    notice.innerHTML='Index checks unavailable. <button>Retry</button>'
+    notice.querySelector('button').onclick=()=>location.reload()
+    return
+  }
+  const select=$('#checkDate'), checked=new Date(checks.checkedUtc)
+  const dates=[...checks.days].reverse()
+  const due=d=>Date.parse(d.dueUtc)<=checked.getTime()
+  select.replaceChildren(...dates.map(d=>new Option(label(day(d.date),true)+(due(d)?'':' · Pending'),d.date)))
+  select.value=(dates.find(due)??dates.at(-1)).date
+  let key='estimate', order=-1
+  function render(){
+    const {date,rows,methodReview}=dates.find(d=>d.date===select.value)
+    const count=status=>rows.filter(r=>r.status===status).length
+    const unavailable=rows.length-count('private')
+    $('#checkCoverage').textContent=count('pending_publication')?'Awaiting publication for 30 teams':
+      unavailable?unavailable+' of 30 official values unavailable':'All 30 official values available'
+    $('#checkReason').textContent=count('no_license')===30?'No licensed source is connected. Differences cannot be checked.':
+      count('pending_publication')?'The last run was before the scheduled publication.':
+      !unavailable?'The comparison results stay private.':
+      Object.entries(inputLabels).filter(([k])=>count(k)).map(([k,v])=>count(k)+' '+v.toLowerCase()).join(' · ')
+    $('#checkTime').textContent='Publication due '+label(day(date)+1,true)+' at 9 a.m. CT · Last run '+
+      label(day(central.format(checked)),true)+' at '+centralTime.format(checked)+' CT'
+    $('#checkRisk').hidden=!methodReview
+    const value=r=>key==='status'?inputLabels[r.status]:r[key]
+    const sorted=[...rows].sort((a,b)=>order*(typeof value(a)==='string'?
+      value(a).localeCompare(value(b)):value(a)-value(b)) || a.code.localeCompare(b.code))
+    for (const b of $$('[data-check-sort]')) {
+      b.parentNode.removeAttribute('aria-sort')
+      if (b.dataset.checkSort===key) b.parentNode.setAttribute('aria-sort',order===1?'ascending':'descending')
+    }
+    $('#checkRows').innerHTML=sorted.map(r=>
+      '<tr><td><span class="tag">'+r.code+'</span><span class="fullName">'+names[r.code]+'</span></td>'+
+      '<td>7,500</td><td>'+signed(r.regular)+'</td><td>'+signed(r.cup)+'</td>'+
+      '<td><strong>'+number(r.estimate)+'</strong></td><td data-status="'+r.status+'">'+inputLabels[r.status]+'</td></tr>'
+    ).join('')
+    $('#checks .scroll').scrollTop=0
+  }
+  select.onchange=render
+  for (const b of $$('[data-check-sort]')) b.onclick=()=>{
+    const next=b.dataset.checkSort
+    order=next===key?-order:['code','status'].includes(next)?1:-1
+    key=next
+    render()
+  }
+  $('#checkStale button').onclick=()=>location.reload()
+  render()
+  checkFreshness()
+  notice.hidden=true
+  $('#checkView').hidden=false
 }
 
 function showCalendar() {
@@ -361,13 +447,14 @@ function showCalendar() {
 
 function refresh(){
   const view=location.hash==='#board'?'#outlook':
-    ['#outlook','#backtest','#forward','#calendar'].includes(location.hash)?location.hash:'#daily'
+    ['#outlook','#backtest','#forward','#calendar','#checks'].includes(location.hash)?location.hash:'#daily'
   if (paper.open) paper.close()
-  for (const id of ['#daily','#outlook','#forward','#backtest','#calendar']) $(id).hidden=id!==view
-  $('.switch').hidden=view==='#calendar'
+  for (const id of ['#daily','#outlook','#forward','#backtest','#calendar','#checks']) $(id).hidden=id!==view
+  $('.switch').hidden=view==='#calendar'||view==='#checks'
   checkFreshness()
-  $('#title').textContent={'#daily':'Daily forecasts','#backtest':'Forecast backtest','#forward':'Forward test','#outlook':'Team outlook','#calendar':'Fixing calendar'}[view]
+  $('#title').textContent={'#daily':'Daily forecasts','#backtest':'Forecast backtest','#forward':'Forward test','#outlook':'Team outlook','#calendar':'Fixing calendar','#checks':'Index checks'}[view]
   $('#caption').textContent={'#daily':'','#backtest':'Basketball forecast accuracy · No trading returns',
+    '#checks':'FSPI · Independent estimates for 30 NBA teams',
     '#forward':'Issued Dec 20, 2026 UTC  ·  30 teams  ·  No trading positions',
     '#calendar':daily?'Forecast for '+label(day(daily.start),true)+' · Game dates in Eastern time · Schedule scenarios only':'Daily issue unavailable',
     '#outlook':'Retrospective snapshot through '+label(day(data.through),true)+'  ·  No live prices'}[view]
@@ -377,6 +464,7 @@ function refresh(){
   }
   for(const b of $$('[data-days]')) b.setAttribute('aria-pressed',+b.dataset.days===days)
   if(view==='#daily') dailyForecast()
+  else if(view==='#checks') return
   else if(view==='#calendar') showCalendar()
   else if(view==='#backtest') backtest()
   else if(view==='#forward') forwardTest()
@@ -517,6 +605,7 @@ async function load(){
     $('#desk').hidden=false
     refresh()
     listen()
+    loadChecks()
     $('#load').hidden=true
   } catch {
     $('#desk').hidden=true

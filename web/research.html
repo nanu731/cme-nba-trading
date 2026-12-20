@@ -14,7 +14,7 @@
   <header><div class="container bar">
     <a class="logo" href="/#daily"><img src="mark.svg" width="32" height="32" alt="">Courtline</a>
     <nav aria-label="Sections">
-      <a href="/#daily">Daily</a><a href="/#calendar">Calendar</a><a href="/#outlook">Archive</a><a href="/#forward">Forward</a><a href="/#backtest">Backtest</a>
+      <a href="/#daily">Daily</a><a href="/#checks">Index checks</a><a href="/#calendar">Calendar</a><a href="/#outlook">Archive</a><a href="/#forward">Forward</a><a href="/#backtest">Backtest</a>
       <a href="/research.html" aria-current="page">Research</a>
     </nav>
     <span class="mode">Research only</span>
@@ -36,9 +36,10 @@
           <p><strong>Game points</strong> = 2 × scoring margin + assist difference + 3 × block difference + 2 × player rebound difference + 8 × steals − 5 × turnovers + result.</p>
           <p>Use only the team’s own steals and turnovers, including team turnovers. Add 50 for a win or subtract 50 for a loss. In <a href="https://futuresports.com/fspi-101/nba-methodology-explained">FutureSports’ 110–108 example</a>, the statistics add 22 points and the win adds 50, for <strong>+72</strong>.</p>
         </div>
-        <details>
+        <details id="officialClose" open>
           <summary>What changes the official close?</summary>
-          <p>The study excludes the Cup Final, postseason, qualification adjustments and titles. Publication cutoffs and later corrections also affect when a game enters the official record.</p>
+          <p>The <a href="/#checks">index checks</a> add regular-season points to the 7,500 base. For the NBA Cup Final, they also add game statistics, a result of +100 for the winner or −25 for the runner-up, and a 250-point title bonus for the winner. The game forecasts exclude the final and bonuses.</p>
+          <p>The scheduled publication for each close is 9 a.m. Chicago time the next day. Timing, corrections and scoring changes can affect the official value. Courtline shows independent estimates and indicates whether a usable official value was available. A missing input leaves the difference unknown.</p>
           <p><a href="https://futuresports.com/docs/fspi-nba-team-index-methodology-guide.pdf#page=13">FutureSports scoring guide</a> · <a href="https://futuresports.com/docs/fspi-index-calculation-and-publication-schedule.pdf#page=2">Publication schedule</a></p>
         </details>
       </section>

@@ -21,6 +21,7 @@ async function run() {
     })
     page.on('response',r => { if (r.status() >= 400) errors.push(r.url()) })
     const snapshot = page.waitForResponse('**/daily.json')
+    const coverage = page.waitForResponse('**/checks.json')
     await page.goto(url)
     const daily = await (await snapshot).json()
     const find = selector=>page.locator(selector)
@@ -63,6 +64,39 @@ async function run() {
       }
       await find('#compare').click()
     }
+    await find('#daily a[href="#checks"]').click()
+    await find('#checkRows').waitFor()
+    assert(await find('.switch').isHidden())
+    const checks=await (await coverage).json()
+    const latest=checks.days.filter(d=>Date.parse(d.dueUtc)<=Date.parse(checks.checkedUtc)).at(-1)
+    assert.equal(await find('#checkDate').inputValue(),(latest??checks.days[0]).date)
+    assert.equal(await find('#checkDate option').count(),checks.days.length)
+    const labels={no_license:'No license',pending_publication:'Pending',missing:'Missing',invalid:'Invalid',private:'Private'}
+    for (const d of checks.days) {
+      await find('#checkDate').selectOption(d.date)
+      assert.equal(await find('#checkRisk').isVisible(),d.methodReview)
+      const rows=await find('#checkRows tr').evaluateAll(rows=>rows.map(tr=>Array.from(tr.cells,c=>c.textContent)))
+      assert.equal(rows.length,30)
+      const expected=[...d.rows].sort((a,b)=>b.estimate-a.estimate||a.code.localeCompare(b.code))
+      rows.forEach(([team,base,regular,cup,estimate,status],i)=>{
+        const r=expected[i]
+        assert.deepEqual(Object.keys(r).sort(),['code','cup','estimate','regular','status'])
+        assert(team.startsWith(r.code))
+        assert.equal(status,labels[r.status])
+        assert.deepEqual([base,regular,cup,estimate].map(s=>Number(s.replace('−','-').replaceAll(',',''))),
+          [7500,r.regular,r.cup,7500+r.regular+r.cup])
+      })
+      if(d.rows.every(r=>r.status==='no_license')){
+        assert.match(await find('#checkCoverage').innerText(),/30 of 30 official values unavailable/)
+        assert.match(await find('#checkReason').innerText(),/cannot be checked/)
+      }
+      if(d.rows.every(r=>r.status==='pending_publication'))
+        assert.match(await find('#checkCoverage').innerText(),/Awaiting publication/)
+    }
+    await find('[data-check-sort=code]').press('Enter')
+    assert.equal(await find('#checkRows .tag').first().innerText(),'ATL')
+    await find('[data-check-sort=code]').click()
+    assert.equal(await find('#checkRows .tag').first().innerText(),'WAS')
     await find('nav a[href="#calendar"]').click()
     if (Date.parse(daily.lastRegularGame)-Date.parse(daily.start)>=2*86400000) {
       await find('#calBoard tbody').waitFor()
@@ -163,11 +197,12 @@ async function run() {
     assert.equal(await find('#backtest .highlight').count(),1)
     for(const width of [320,390,768,1024,1440]){
       await page.setViewportSize({width,height:850})
-      for(const hash of ['#daily','#calendar','#forward','#backtest','#outlook']){
+      for(const hash of ['#daily','#checks','#calendar','#forward','#backtest','#outlook']){
         await find('nav a[href="'+hash+'"]').click()
         await find(hash).waitFor()
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+hash)
         if(hash==='#daily') assert(await find('#daily .scroll').evaluate(el=>el.scrollWidth<=el.clientWidth))
+        if(hash==='#checks') assert(await find('#checks .scroll').evaluate(el=>el.scrollWidth<=el.clientWidth),width+' checks table')
       }
     }
     await page.setViewportSize({width:390,height:845})
@@ -180,6 +215,7 @@ async function run() {
     await find('details').first().waitFor()
     await find('.logo img').evaluate(img=>img.decode())
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    assert(await find('nav a[href="/#checks"]').isVisible())
     await find('nav a[href="/#outlook"]').click()
     await find('#teamName').waitFor()
     await find('nav a[href="#daily"]').click()
@@ -198,6 +234,21 @@ async function run() {
     await page.reload()
     await find('#daily a').first().waitFor()
     assert.equal(await find('#daily tbody').count(),0)
+    const pending=checks.days.find(d=>Date.parse(d.dueUtc)>Date.parse(checks.checkedUtc))
+    const cutoff=pending?Date.parse(pending.dueUtc):Date.parse(latest.dueUtc)+25*3600000
+    await page.clock.setFixedTime(new Date(pending?cutoff-1000:checks.checkedUtc))
+    await find('nav a[href="#checks"]').click()
+    await find('#checkRows').waitFor()
+    assert(await find('#checkStale').isHidden())
+    await page.clock.setFixedTime(new Date(cutoff))
+    await page.reload()
+    await find('#checkStale').waitFor()
+    const badChecks=structuredClone(checks)
+    badChecks.days[0].rows[0].estimate++
+    await page.route('**/checks.json',r=>r.fulfill({json:badChecks}))
+    await page.reload()
+    await find('#checkLoad button').waitFor()
+    assert.equal(await find('#checkRows tr').count(),0)
     await find('nav a[href="#outlook"]').click()
     await find('#teamName').waitFor()
     assert.deepEqual(errors,[])
@@ -208,7 +259,7 @@ async function run() {
     await find('#load a').first().waitFor()
     assert(await find('#desk').isHidden())
     if (faviconAborts) console.log('Chrome canceled favicon reloads during navigation',faviconAborts)
-    console.log('OK · 60 daily and 60 archived projections, benchmarks, influence, calendar, spread costs, paper status, stale dates, filtering, panels, keyboard, prices, 5 widths, navigation, unavailable data')
+    console.log('OK · '+checks.days.length*30+' index estimates, 60 daily and 60 archived projections, benchmarks, influence, calendar, spread costs, paper status, stale dates, filtering, panels, keyboard, prices, 5 widths, navigation, unavailable data')
   } finally { await browser.close() }
 }
 run().catch(error=>{console.error(error);process.exitCode=1})
