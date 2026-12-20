@@ -148,6 +148,7 @@ class DailyTest(unittest.TestCase):
         settings=configuration(root)
         args=settings["ProgramArguments"]
         self.assertEqual(Path(args[args.index("--records")+1]).parent,root/"private")
+        self.assertIn("--cloudflare-mcp",args)
         self.assertEqual(settings["StartCalendarInterval"],[{"Hour":10,"Minute":15},{"Hour":11,"Minute":15},
                          {"Month":1,"Day":17,"Hour":10,"Minute":5}])
 
@@ -244,6 +245,7 @@ class DailyOutcomeTest(unittest.TestCase):
             run_daily.seal(first)
             now = datetime(2027,4,12,15,tzinfo=timezone.utc)
             with patch("run_daily.clock",return_value=now), \
+                 patch("run_daily.reconcile.check") as checks, \
                  patch("daily.collect",return_value=(self.observed, [])), \
                  patch("run_daily.frozen_season",return_value=self.slate), \
                  patch("run_daily.issue") as issue, patch("run_daily.record_paper") as paper:
@@ -256,6 +258,23 @@ class DailyOutcomeTest(unittest.TestCase):
                 self.assertFalse((first/"score-28.json").exists())
                 issue.assert_not_called()
                 paper.assert_not_called()
+                checks.assert_called_once()
             (first/"forecast.json").write_text("{}")
             with self.assertRaisesRegex(ValueError, "changed"):
                 run_daily.seal(first)
+
+
+class PublicationTest(unittest.TestCase):
+    def test_pending_to_due_publishes_again_even_with_original_marker(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        import run_daily
+        with TemporaryDirectory() as temp, patch("run_daily.publish") as publish:
+            folder=Path(temp)
+            (folder/"published.json").write_text('{"at":"initial"}')
+            for status in ("pending_publication","pending_publication","no_license","no_license"):
+                checks=dict(checkedUtc=str(publish.call_count),days=[dict(rows=[dict(status=status)])])
+                run_daily.publish_changed(folder,{},checks,"codex")
+            self.assertEqual(publish.call_count,2)
+            self.assertEqual((folder/"published.json").read_text(),'{"at":"initial"}')

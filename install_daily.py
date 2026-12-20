@@ -13,6 +13,7 @@ LABEL = "com.nanu731.courtline.daily"
 APP = Path.home()/"Library/Application Support/Courtline"
 PLIST = Path.home()/"Library/LaunchAgents"/(LABEL+".plist")
 PROGRAM = ("daily.py","run_daily.py","forecast.py","ingest.py","study.py","forward.py","compare_windows.py",
+           "reconcile.py","pages_mcp.py",
            "forward.json","windows.csv","sources.json","basketball.json.gz","nba_sources.R",
            "paper.mjs","replay.mjs")
 
@@ -24,7 +25,7 @@ def configuration(app):
         "Label": LABEL,
         "ProgramArguments":[sys.executable, "-B", str(app/"run_daily.py"),
                             "--records", str(app/"private/records"),
-                            "--wrangler", str(app/"node_modules/.bin/wrangler")],
+                            "--cloudflare-mcp", str(Path(shutil.which("codex")))],
         "WorkingDirectory":str(app),
         "EnvironmentVariables":{"PATH":f"{node}:{r}:/usr/bin:/bin:/usr/sbin:/sbin",
                                 "WRANGLER_SEND_METRICS":"false"},
@@ -45,7 +46,7 @@ def install(wrangler_modules):
     (APP/"web").mkdir(parents=True)
     for file in PROGRAM:
         shutil.copyfile(ROOT/file,APP/file)
-    for file in PUBLIC:
+    for file in (*PUBLIC,"daily.json"):
         shutil.copyfile(ROOT/"web"/file,APP/"web"/file)
     shutil.copytree(ROOT/"private/rlib",APP/"private/rlib",symlinks=True)
     shutil.copytree(wrangler_modules,APP/"node_modules",symlinks=True)

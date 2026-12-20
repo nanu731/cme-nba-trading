@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 
 import daily
 import forward
+import reconcile
 
 
 ROOT = daily.ROOT
@@ -30,7 +31,7 @@ def record_paper(folder, forecast):
     return json.loads(raw)
 
 
-def publish(snapshot, wrangler):
+def publish(snapshot, checks, codex):
     # Build from an explicit allowlist in isolation. Never deploy the job folder.
     with TemporaryDirectory() as temp:
         web = Path(temp)/"web"
@@ -38,8 +39,41 @@ def publish(snapshot, wrangler):
         for file in PUBLIC:
             shutil.copyfile(ROOT/"web"/file, web/file)
         daily.freeze(web/"daily.json", snapshot)
-        subprocess.run([wrangler, "pages", "deploy", str(web), "--project-name", "cme-nba-trading",
-                        "--branch", "main"], check=True, cwd=temp, timeout=150)
+        daily.freeze(web/"checks.json", checks)
+        subprocess.run([sys.executable, "-B", ROOT/"pages_mcp.py",web,codex],
+                       check=True,cwd=ROOT,timeout=180)
+
+
+def publish_changed(folder, snapshot, checks, codex):
+    if not codex:
+        return
+    # The status may change from pending to due even on an already published day.
+    fingerprint=hashlib.sha256(json.dumps([snapshot,checks["days"]],sort_keys=True).encode()).hexdigest()
+    marker=folder/"published-status.json"
+    if marker.exists() and json.loads(marker.read_bytes())["fingerprint"]==fingerprint:
+        return
+    publish(snapshot,checks,codex)
+    record=dict(at=clock().isoformat(),fingerprint=fingerprint)
+    daily.freeze(folder/"published.json",record)
+    tmp=folder/"status.tmp"
+    tmp.write_text(json.dumps(record))
+    os.replace(tmp,marker)
+
+
+def dashboard(issued,summary):
+    view=daily.public_snapshot(issued,summary)
+    # Preserve the Dec 20 comparison issued separately from that day's seal.
+    if issued["start"]=="2026-12-20" and (ROOT/"web/daily.json").exists():
+        companion=json.loads((ROOT/"web/daily.json").read_bytes())
+        if companion.get("comparedUtc") and companion["issuedUtc"]==view["issuedUtc"]:
+            check=json.loads(json.dumps(companion))
+            del check["comparedUtc"]
+            for team in check["teams"]:
+                for days in ("7","28"):
+                    team[days].pop("benchmarks",None)
+            if check==view:
+                return companion
+    return view
 
 
 def supplement(folder):
@@ -141,13 +175,13 @@ def issue(folder, today):
     return season
 
 
-def run(records, wrangler=None):
+def run(records, codex=None):
     now = clock()
     today = daily.origin(now)
     folder = records/today.isoformat()
     if today > LAST:
         pending = list(due(records,today))
-        if not pending or today > LAST+timedelta(days=3):
+        if (not pending and (records/"season-checked.json").exists()) or today > LAST+timedelta(days=3):
             print("2026–27 regular season closed. No further collection.")
             return
         # Reconcile the last complete forecast windows without creating a new issue.
@@ -157,6 +191,20 @@ def run(records, wrangler=None):
         audit = audit_inputs(folder,patches)
         if not daily.freeze(path,audit) and audit != json.loads(path.read_bytes()):
             raise ValueError("Closing inputs differ from saved audit")
+        checks=reconcile.check(records,folder,season,dict(through=LAST.isoformat(),seasonGames=1230),clock())
+        latest=sorted(records.glob("????-??-??/daily.json"))
+        if latest and codex:
+            # Rebuild the public allowlist from the last sealed issue, without
+            # running another paper batch after the last regular-season game.
+            prior=latest[-1]
+            seal(prior.parent)
+            issued=json.loads((prior.parent/"forecast.json").read_bytes())
+            summary=json.loads(prior.read_bytes())["paper"]
+            view=dashboard(issued,dict(summary,reasons={}))
+            if summary["reason"]=="no_entitlement":
+                view["paper"]["reason"]="no_entitlement"
+            publish_changed(folder,view,checks,codex)
+        daily.freeze(records/"season-checked.json",dict(at=clock().isoformat()))
         score_due(pending,season,audit["inputs"],today)
         return
     folder.mkdir(parents=True,exist_ok=True)
@@ -177,15 +225,15 @@ def run(records, wrangler=None):
     seal(folder)
     summary = record_paper(records,forecast)
     print(json.dumps(summary),flush=True)
-    view = daily.public_snapshot(issued,summary)
+    view = dashboard(issued,summary)
     daily.freeze(folder/"daily.json",view)
     failed = []
-    if wrangler and not (folder/"published.json").exists():
-        try:
-            publish(view,wrangler)
-            daily.freeze(folder/"published.json",dict(at=clock().isoformat()))
-        except Exception as error:
-            failed.append("publication "+type(error).__name__)
+    try:
+        season=season or frozen_season(folder,issued)
+        checks=reconcile.check(records,folder,season,issued,clock())
+        publish_changed(folder,view,checks,codex)
+    except Exception as error:
+        failed.append("index checks or publication "+type(error).__name__)
     try:
         missing = any(today.isoformat() >= forward.end(n) and
                       not (records/f"forward-{n}.json").exists() for n in forward.DAYS)
@@ -215,7 +263,7 @@ def run(records, wrangler=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--records",type=Path,default=ROOT/"private/records")
-    parser.add_argument("--wrangler",type=Path,help="Publish reviewed site with this installed Wrangler")
+    parser.add_argument("--cloudflare-mcp",type=Path,help="Publish through the signed-in Codex Cloudflare MCP client")
     args = parser.parse_args()
     os.umask(0o077)
     records = args.records.resolve()
@@ -226,4 +274,4 @@ if __name__ == "__main__":
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
             sys.exit("Another daily job is active")
-        run(records,args.wrangler)
+        run(records,args.cloudflare_mcp)
