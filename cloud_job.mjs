@@ -24,6 +24,7 @@ export function gap(start,issuedUtc,now){
 
 function scoreDue(db,observed,start,{forward,rotation}){
   let blocked=0
+  const forwardRmse={}
   for(const days of [1,7,28]){
     // Revisit unresolved scores on later days if a source correction arrives.
     for(let origin='2026-12-20';origin<=last && add(origin,days)<=start && add(origin,days)<=add(last,1);origin=add(origin,1)){
@@ -41,10 +42,12 @@ function scoreDue(db,observed,start,{forward,rotation}){
     }
     if(!db.has('rotation/'+days)){
       try{db.once('rotation/'+days,rotationScore(rotation,db.read('forward/'+days),days))}
-      catch{blocked++}
+      catch{blocked++;continue}
     }
+    const result=db.read('rotation/'+days)
+    forwardRmse[days]={Paired:result.pairedRmse,Rotation:result.rmse}
   }
-  return blocked
+  return {blockedScores:blocked,forwardRmse}
 }
 
 export async function run(db,initial,clock=Date.now,load=collect){
@@ -86,14 +89,14 @@ export async function run(db,initial,clock=Date.now,load=collect){
         db.once('paper/'+start,paper)
         db.put('public/daily.json',view)
       }
-      const blocked=scoreDue(db,data.season,start,initial)
+      const scores=scoreDue(db,data.season,start,initial)
       db.put('public/checks.json',report.checks)
       db.put('public/trend.json',report.trend)
       db.once('report/'+at,{reports:report.reports,alerts:report.alerts})
       db.put('latestAlerts',report.alerts)
       db.put('public/status.json',{at,start,through,ok:true,teams:teams.length,
         seasonGames:data.season.filter(g=>g.h).length,dates:report.trend.days.length,
-        paperGaps:db.read('paper/'+start)?.rows.length??0,blockedScores:blocked})
+        paperGaps:db.read('paper/'+start)?.rows.length??0,...scores})
     })
     if(report.alerts.length)console.warn('Index discrepancy. Review the private alerts.')
   }catch(err){

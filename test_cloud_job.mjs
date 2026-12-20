@@ -53,6 +53,7 @@ test('a blocked Rotation score leaves Paired intact and retries with the same ou
   await tick('2026-12-27',rotation)
   assert(!db.has('forward/7'))
   assert(!db.has('rotation/7'))
+  assert.deepEqual(db.read('public/status.json').forwardRmse,{})
   await tick('2026-12-28',{})
   const paired=db.read('forward/7')
   assert(paired)
@@ -68,4 +69,7 @@ test('a blocked Rotation score leaves Paired intact and retries with the same ou
   await tick('2027-01-18',rotation)
   assert.equal(db.read('rotation/7'),week)
   assert.equal(db.read('rotation/28').pairedRmse,db.read('forward/28').rmse)
+  assert.deepEqual(db.read('public/status.json').forwardRmse,{
+    7:{Paired:paired.rmse,Rotation:week.rmse},
+    28:{Paired:db.read('forward/28').rmse,Rotation:db.read('rotation/28').rmse}})
 })
