@@ -3,8 +3,8 @@ PYTHON ?= python3
 .PHONY: test verify
 
 test:
-	$(PYTHON) -m unittest
-	node --test test_*.mjs
+	PYTHONPATH=src $(PYTHON) -m unittest discover -s tests/python
+	node --test tests/node/test_*.mjs
 
 verify: test
-	$(PYTHON) reproduce.py
+	$(PYTHON) src/reproduce.py
