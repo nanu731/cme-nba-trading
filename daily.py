@@ -181,3 +181,16 @@ def collect(folder, now, *, fetch=True):
         patches.append(gid)
     season = ingest.normalize(schedule,boxes,through=through)
     return season, patches
+
+
+def public_snapshot(issued, report):
+    # Public fields are limited to basketball forecasts and missing-data counts.
+    # Never copy provider records, levels, returns or the private journal.
+    view = {k:issued[k] for k in ["issuedUtc","start","through","seasonGames","model","lastRegularGame"]}
+    view["teams"] = [{"code":t["code"], **{
+        n:{k:t[n][k] for k in ["estimate","low","high","games"]}
+        for n in ("7","28")}} for t in issued["teams"]]
+    view["paper"] = {k:report[k] for k in ["skipped","decisions","scored"]}
+    view["paper"]["reason"] = ("no_entitlement" if report["reasons"].get("no_entitlement")==30
+                              else "private_inputs")
+    return view

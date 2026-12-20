@@ -73,3 +73,30 @@ class DailyTest(unittest.TestCase):
             self.assertTrue(freeze(path, {"a":1}))
             self.assertFalse(freeze(path, {"a":2}))
             self.assertEqual(path.read_text().strip(),'{"a":1}')
+
+    def test_only_known_forecast_fields_go_public(self):
+        from daily import public_snapshot
+        from pathlib import Path
+        import json
+        output=json.loads(Path("web/daily.json").read_bytes())
+        issued=dict(output,private="secret")
+        issued["teams"][0]["28"]["contracts"]=["secret"]
+        report=dict(skipped=30,reasons={"no_entitlement":30},scored=0,decisions=0,netUSD=None,quotes="secret")
+        result=public_snapshot(issued,report)
+        self.assertNotIn("secret",json.dumps(result))
+        self.assertNotIn("netUSD",result["paper"])
+        self.assertEqual(result["paper"]["reason"],"no_entitlement")
+
+    def test_paper_is_repeatable_without_entitlement(self):
+        import json
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from run_daily import record_paper
+        with TemporaryDirectory() as temp:
+            folder=Path(temp)
+            first=record_paper(folder,Path("web/daily.json"))
+            second=record_paper(folder,Path("web/daily.json"))
+            self.assertEqual(first,second)
+            self.assertEqual(first["skipped"],30)
+            self.assertIsNone(first["netUSD"])
+            self.assertEqual(len((folder/"paper.jsonl").read_text().splitlines()),1)

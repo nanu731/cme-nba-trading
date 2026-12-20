@@ -5,3 +5,5 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 /study.json
   Cache-Control: no-cache
+/daily.json
+  Cache-Control: no-cache
