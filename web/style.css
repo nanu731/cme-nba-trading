@@ -412,6 +412,33 @@ button,a {touch-action:manipulation}
 #scanDetail {margin-top:18px;scroll-margin:16px;padding:22px;grid-template-columns:1.25fr 1fr;gap:32px}
 #scanDetail p {font-size:15px;color:var(--muted);line-height:1.5;margin-block:10px}
 #scanDetail strong {color:var(--ink)}
+#scanResults td:nth-child(3) small {display:block;color:var(--muted);margin-top:3px}
+#scanDetail h3 {font-size:17px;letter-spacing:-.3px}
+.hurdles {margin:18px 0;padding:16px;background:var(--tint);border-radius:10px}
+.hurdles div,.rangeValues {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.hurdles b,.rangeValues b {display:block;font-size:clamp(16px,1.6vw,22px);letter-spacing:-.5px;color:var(--ink);margin:5px 0}
+.hurdles span:nth-child(2) b,.rangeValues div:nth-child(2) b {color:var(--blue)}
+.rangeValues div:first-child {text-align:left}
+.rangeValues div:last-child {text-align:right}
+.rangeValues span {display:block;line-height:1.6}
+.missRange {padding-bottom:8px;container-type:inline-size}
+.rangeValues b {font-size:clamp(14px,3.6cqi,19px)}
+@container(max-width:360px) {
+  .rangeValues {grid-template-columns:1fr}
+  .rangeValues div {display:grid;grid-template-columns:1fr 1fr;align-items:center;border-bottom:1px solid var(--line)}
+  .rangeValues div>:nth-child(odd) {text-align:left}
+  .rangeValues div>:nth-child(even) {text-align:right}
+}
+#scanDetail .stressResult {padding:8px 12px;color:var(--ink);border-left:3px solid #c5800f;background:#fff8e9}
+#scanDetail>div {min-width:0;overflow-wrap:anywhere}
+#scanDetail :is(td,th) {padding-inline:6px}
+@media(max-width:520px) {
+  .hurdles {padding:12px}
+  .rangeValues span {margin-top:8px;line-height:1.3}
+  .hurdles div,.rangeValues {font-size:12px}
+  #scanDetail>div:first-child {display:flex;flex-direction:column}
+  #backRank {text-align:left}
+}
 #backRank {min-height:44px}
 @media(max-width:1190px) {
   nav {gap:18px}

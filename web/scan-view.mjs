@@ -1,5 +1,6 @@
 import { names } from './logos.mjs'
 import { project, scan } from './scanner.mjs'
+import { ranges } from './ranges.mjs'
 
 const $ = id => document.getElementById(id)
 const codes = Object.keys(names).sort((a,b)=>names[a].localeCompare(names[b]))
@@ -117,10 +118,51 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
       const side=r.rank?{long:'Long',short:'Short',pass:'Pass'}[r.side]:status?'Check':'—'
       return '<tr><td>'+(r.rank??'—')+'</td><td><button data-inspect="'+r.code+'" aria-pressed="'+(selected===r.code)+
         '" aria-label="Review '+names[r.code]+(r.games?'':' · No games')+'">'+club(r.code)+
-        (r.games?'':'<small>No games</small>')+'</button></td><td>'+number(r.fair,2)+'</td>'+
+        (r.games?'':'<small>No games</small>')+'</button></td><td>'+number(r.fair,2)+
+        (r.games?'<small>'+r.games+(r.games===1?' game':' games')+'</small>':'')+'</td>'+
         '<td>'+net(r,'long')+'</td><td>'+net(r,'short')+'</td><td>'+side+'</td></tr>'
     }).join('')
     if(selected) showDetail()
+  }
+
+  function hurdles(r){
+    if(!r.games) return ''
+    const average=(Math.round(r.fair*1e6)/1e6-r.base)/r.games
+    let digits=2
+    // Resolve near ties without padding routine comparisons with tiny decimals.
+    while(r.hurdles && digits<9 && ['short','long'].some(side=>
+      r[side]!==0 && signed(average,digits)===signed(r.hurdles[side],digits))) digits++
+    const forecast=signed(average,digits)
+    if(!r.hurdles) return '<p>We expect '+forecast+' index points per game. Add both prices and costs to see what it takes to break even.</p>'
+    return '<section class="hurdles"><h3>What would the team need to average?</h3>'+
+      '<p>Index points per game over '+r.games+(r.games===1?' game':' games')+', after your costs. These are rounded thresholds.</p>'+
+      '<div><span>Short below<b>'+signed(r.hurdles.short,digits)+'</b></span>'+
+      '<span>Our estimate<b>'+forecast+'</b></span>'+
+      '<span>Long above<b>'+signed(r.hurdles.long,digits)+'</b></span></div>'+
+      '<p>Between those two cutoffs, neither side makes money. A negative number means the team loses index points.</p></section>'
+  }
+
+  function scenarios(r){
+    if(!r.games) return ''
+    const band=ranges[r.games]
+    if(!band) return '<p>We don’t have enough comparable forecasts for '+r.games+' games to show a range.</p>'
+    const points=[
+      ['Low',r.fair+band.low,r.tails?.low],
+      ['Forecast',r.fair,r],
+      ['High',r.fair+band.high,r.tails?.high],
+    ]
+    const marker=100*(-band.low)/(band.high-band.low)
+    const adverse=r.tails && r.side!=='pass' ? (r.side==='long'?r.tails.low.long:r.tails.high.short) : null
+    const caution=adverse===null?'':'<p class="stressResult">At the '+(r.side==='long'?'low':'high')+
+      ' end, the '+r.side+' would go from '+usd(r.best)+' to '+usd(adverse)+'.</p>'
+    return '<section class="missRange"><h3>What if our forecast misses?</h3>'+
+      '<p>We took past misses with the same number of games left and applied them to this estimate. The dot marks our forecast.</p>'+
+      '<svg aria-hidden="true" width="100%" height="24"><line x1="1%" x2="99%" y1="12" y2="12" stroke="#a4b7f4" stroke-width="6" stroke-linecap="round"/>'+
+      '<circle cx="'+marker+'%" cy="12" r="7" fill="#234cd9" stroke="white" stroke-width="2"/></svg>'+
+      '<div class="rangeValues">'+points.map(([label,value,net])=>'<div><span>'+label+'</span><b>'+number(value,6)+'</b>'+
+          (r.rank?'<span>Long '+usd(net.long)+'</span><span>Short '+usd(net.short)+'</span>':'')+'</div>').join('')+'</div>'+
+      caution+'<p>In 2025–26, '+band.inside+' of '+band.tested+' comparable forecasts ('+number(100*band.inside/band.tested)+
+      '%) landed inside. Results can fall outside this range. Games overlap, and this leaves out any error in our starting score. <a href="/research.html#gameCounts">How we checked</a></p></section>'
   }
 
   function showDetail(){
@@ -134,6 +176,8 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
       edge?'No game moves the projection in favor of the '+r.side+' side. Check the starting level and the quote.':
       'Neither side clears costs at these prices.'
     const linked=r.fixtures.filter(f=>rows.some(t=>t.code===f.opp && t.rank))
+    const opposite=linked.filter(f=>edge && rows.some(t=>t.code===f.opp && t.side!=='pass' && t.side!==r.side))
+    const opponents=games=>games.map(f=>names[f.opp]+' ('+label(day(f.date))+')').join(', ')
     const math=r.rank?'<p>Bid '+number(Number(q.bid))+' · Ask '+number(Number(q.ask))+' · Spread '+number(q.ask-q.bid)+' pts. '+
       'Each point is worth '+usd(multiplier)+'. Fees and slippage total '+usd(netCost)+'.</p>'+
       '<p>Long breaks even at a final score of '+number(Number(q.ask)+netCost/multiplier,6)+'. Short breaks even at '+
@@ -141,12 +185,16 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
       '<p><strong>What could change?</strong> '+test+' '+(supporting?'That’s one what-if. A worse outcome is possible.':'')+'</p>'+
       (edge?'<p>The advantage disappears if the final level is '+number(r.best/multiplier,6)+
         ' points '+(r.side==='long'?'below':'above')+' our estimate. An error in the starting score alone could do that.</p>':'')+
-      (linked.length?'<p>These games also affect '+linked.map(f=>names[f.opp]+' ('+label(day(f.date))+')').join(', ')+'. Count those shared games when you compare risks.</p>':''):
-      '<p>We need both prices and all costs to compare sides.</p>'
+      (linked.length?'<p>Shared games with other priced teams include '+opponents(linked)+'.</p>':'')+
+      (opposite.length?'<p class="stressResult">Our estimates favor the opposite side for '+opponents(opposite)+
+        '. Going long on one team and short on its opponent can make the same surprise hurt twice.</p>':''):
+      (r.games?'':'<p>We need both prices and all costs to compare sides.</p>')
     detail.innerHTML='<div><h2 id="detailHead">'+club(r.code)+'</h2>'+
       '<p>Rebuilt close '+number(r.base)+' · Projected change '+signed(r.change,6)+' · Estimated fixing '+number(r.fair,6)+' pts on '+
-      label(day(date.value),true)+'.</p>'+math+'<button type="button" id="backRank">Back to rankings ↑</button></div>'+
-      '<div>'+(r.games?'<table><thead><tr><th>Game</th><th>Opponent</th><th>Est. pts</th></tr></thead><tbody>'+
+      label(day(date.value),true)+'.</p>'+hurdles(r)+math+
+      '<p>For practice only. We can’t confirm the official close or whether these prices are still available.</p>'+
+      '<button type="button" id="backRank">Back to rankings ↑</button></div>'+
+      '<div>'+scenarios(r)+(r.games?'<table><thead><tr><th>Game</th><th>Opponent</th><th>Est. pts</th></tr></thead><tbody>'+
         r.fixtures.map(f=>'<tr><td>'+label(day(f.date))+'</td><td>'+names[f.opp]+'</td><td>'+signed(f.change,2)+'</td></tr>').join('')+
         '</tbody></table>':'<p>No scheduled games before this fixing. Our estimate stays at the rebuilt close.</p>')+'</div>'
     detail.hidden=false

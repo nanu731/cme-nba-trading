@@ -269,6 +269,7 @@ function rotationPanel(report) {
     '<div class="scroll" id="rotationModels" tabindex="0" role="region" aria-label="Player model comparison">'+
     table(['Forecast','Validation RMSE','Test RMSE','Test MAE'],Object.entries(labels).map(([k,name])=>
       [name,number(m[k].validation,2),number(m[k].rmse,2),number(m[k].mae,2)]))+'</div>'+
+    '<p><a href="/research.html#persistence">Should we mix the models?</a> Giving Rotation more weight when the models disagreed twice in a row missed our target at both horizons.</p>'+
     '<details id="rotationTeams"><summary>Rotation made smaller errors for '+improved+' of 30 teams</summary>'+
     '<p>Compare RMSE in index points. Each team has only '+r.blocks+' results, so a single big miss can change the order.</p>'+
     '<div class="scroll" role="region" tabindex="0" aria-label="Test error by team">'+

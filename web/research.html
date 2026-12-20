@@ -36,6 +36,43 @@
       </div>
     </details>
     <div id="backtest">
+      <section class="paper" id="investors">
+        <div>
+          <h2>What does the price ask of the team?</h2>
+          <p>Imagine our rebuilt score is 7,500. There are two games left. The ask is 7,515 and all your costs add up to five index points. You need 20 more points just to break even on a long. That’s 10 per game. A forecast of +6 per game would still leave you short.</p>
+          <p>In the <a href="/#scanner">scanner</a>, select a team to see what a miss could cost. Add both prices and your costs to see the two cutoffs. Above the higher one, the long would gain. Below the lower one, the short would gain. Either result depends on our starting score being right.</p>
+          <p>One game can hurt two positions. Across 1,177 games in our 2025–26 replay, opponents’ single-game forecast errors had a correlation of −0.974. If one team did worse than expected, the other usually did better. A long on the first team and a short on the second could both lose.</p>
+        </div>
+        <details open>
+          <summary>What we borrowed from investors</summary>
+          <p><a href="https://www.youtube.com/watch?v=ouNEMzzNQEo&amp;t=439s">Aswath Damodaran</a> works backward from price. We use that idea to find the points required before the contract ends. <a href="https://www.youtube.com/watch?v=eBJltAr3PjQ&amp;t=2025s">Steve Eisman</a> asks what would change his mind. Try taking away the most helpful game.</p>
+          <p><a href="https://www.youtube.com/watch?v=7Oi1dqcI9pc&amp;t=340s">Joseph Carlson</a> looks for the step where growth turns into results. Of 496 weekly forecasts with better estimates of playing time, just 246 got closer to the actual index change.</p>
+          <p><a href="https://www.youtube.com/watch?v=VfwV-i_H7DY&amp;t=763s">The Patient Investor channel</a> shows how a price can disappear while you wait. Separately, <a href="https://thepatientinvestor.com/">Colin Twiggs’ website</a> prompted us to compare results over the same dates. Waiting for more basketball data helped our forecast. We can’t tell whether the price moved first.</p>
+          <p><a href="https://www.youtube.com/watch?v=tu6cJkhp4g4&amp;t=1343s">Daniel Pronk</a> checks for shared risks. <a href="https://www.stockunlock.com/dcf.html">Stock Unlock</a>, which he co-founded, shows how assumptions change a valuation. We kept the what-if comparisons. Teams don’t pay cash flows to futures holders.</p>
+        </details>
+      </section>
+      <section class="paper" id="gameCounts">
+        <div>
+          <h2>How much room for error?</h2>
+          <p>We grouped the 2024–25 misses by how many games were left, then used the middle 80% of each group. Here’s how often the next season’s results fell inside those ranges.</p>
+          <table aria-label="Paired coverage by number of games in 2025–26">
+            <thead><tr><th>Games</th><th>Inside</th><th>Share</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">1</th><td>502 of 630</td><td>79.7%</td></tr>
+              <tr><th scope="row">3</th><td>497 of 630</td><td>78.9%</td></tr>
+              <tr><th scope="row">7</th><td>496 of 630</td><td>78.7%</td></tr>
+              <tr><th scope="row">14</th><td>196 of 271</td><td>72.3%</td></tr>
+            </tbody>
+          </table>
+          <p>With 14 games, about 28 in 100 results fell outside. That’s more than we aimed for. Some games appear in several forecasts. We skip counts above 14 because we lack enough examples. Daily keeps its original ranges.</p>
+        </div>
+        <details open id="persistence">
+          <summary>Should we mix the models?</summary>
+          <p>We tried trusting the player model, Rotation, whenever it disagreed with the team model, Paired, in the same direction twice running. Otherwise, we averaged them.</p>
+          <p>For four weeks at a time, the new rule cut error from 468.73 to 464.33 points compared with Rotation in 2025–26. That 0.94% gain fell short of our 1% target. Weekly error rose from 181.04 to 181.11. The rule also lost both comparisons in the previous season.</p>
+          <p>We measured error with RMSE, which gives big misses more weight. We’d already seen both seasons. Rotation remains our strongest standalone challenger in the original model comparison. Paired supplies fresh estimates for each game. We’ll <a href="/#forward">check the two models separately</a> as new results come in.</p>
+        </details>
+      </section>
       <section class="paper">
         <div>
           <h2>Scoring a game</h2>
