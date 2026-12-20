@@ -19,6 +19,8 @@ The SHA-256 of the issued file is `c7e96f65545c408f62664053f3d3c9d6b87f84ffe8ec2
 
 ## Scoring protocol
 
+The [daily Mac job](DAILY.md) checks these dates automatically and writes scores locally when inputs reconcile. Its rolling forecasts have separate origins and scores. The public Forward page shows the original issuance. The following procedure is the standalone check using the two complete archive files.
+
 After each window closes and all games are final, use a separate local folder containing permitted, updated SportsDataverse `nba_schedule_2027.csv` and `team_box_2027.csv` files. Preserve those exact copies alongside the output for reproducibility. Keep the study inputs unchanged.
 
 ```sh

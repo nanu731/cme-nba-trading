@@ -6,10 +6,11 @@ Courtline estimates how much each NBA team could contribute to its performance i
 
 ## What to inspect
 
-1. Select a team in **Team outlook**. Compare seven and 28 calendar days. Inspect the projected change, range, schedule, game history and [drivers of each team's fluctuations](TEAMS.md). This retrospective snapshot uses games through December 18, 2026.
-2. **Test a price** with hypothetical or permitted inputs. Use an all-in fee in dollars and total slippage beyond the quoted side in points. One point is worth $0.10 for a Micro or $10 for a standard. The calculator reports both sides, the strict whole-point thresholds and, where calibrated, uncertainty. No values are sent to a server.
-3. The two standard windows are hypothetical. The dated scenario sums only games scheduled before the chosen date, assuming all make the morning fixing. Confirm the instrument, dates, methodology, pending corrections, starting level and awards separately. The independent fixing option bypasses the game model. None of these modes verifies a trade or models forced liquidation.
-4. **Forward** shows new forecasts frozen on December 20 before the December 21 start. They have a two-day input gap. No outcomes are available yet. See the [scoring protocol](FORWARD.md).
+1. Open **Daily** for the latest seven- and 28-day forecasts and paper coverage. The first issue used 414 current-season finals through December 19, 2026. [The daily job](DAILY.md) saves missing quotes without simulated fills. See [the access review](DATA_ACCESS.md), [paper rules](PAPER.md) and [NBA source checks](NBA_SOURCES.md).
+2. Select a team in **Archive**. Inspect the projected change, range, schedule, game history and [drivers of each team's fluctuations](TEAMS.md). This retrospective snapshot uses games through December 18, 2026.
+3. **Test a price** on the archive with hypothetical or permitted inputs. Use an all-in fee in dollars and total slippage beyond the quoted side in points. One point is worth $0.10 for a Micro or $10 for a standard. The calculator reports both sides, the strict whole-point thresholds and, where calibrated, uncertainty. No values are sent to a server.
+4. The two standard windows are hypothetical. The dated scenario sums only games scheduled before the chosen date, assuming all make the morning fixing. Confirm the instrument, dates, methodology, pending corrections, starting level and awards separately. The independent fixing option bypasses the game model. None of these modes verifies a trade or models forced liquidation.
+5. **Forward** shows separate forecasts frozen on December 20 before the December 21 start. They have a two-day input gap. No outcomes are available yet. See the [scoring protocol](FORWARD.md).
 
 ## Evidence
 
@@ -27,14 +28,16 @@ The unit is points. The Paired model won 2024–25 validation at each horizon be
 
 ## Reproducibility
 
-The static site serves only `web/`. Releasing to the main branch of the Cloudflare Pages direct-upload project is separate from pushing Git. There is no background refresh, paid API, order endpoint, analytics SDK or brokerage integration.
+The daily Mac job publishes selected static assets and the latest public forecast to Cloudflare Pages. Publication is independent of pushing Git. There is no paid API, order endpoint, analytics SDK or brokerage integration.
 
 The verification commands below document the completed checks. Python needs NumPy as listed in [requirements.txt](requirements.txt). The browser smoke test uses Playwright with an installed Chrome. The site itself has no build dependency.
 
 ```sh
 python3 -m unittest
 python3 reproduce.py
-node --test test_pricing.mjs
+python3 forward.py verify
+node --test test_*.mjs
+Rscript --vanilla test_nba_sources.R
 node check_web.cjs https://cme-nba-trading.pages.dev/
 ```
 
