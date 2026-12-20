@@ -14,7 +14,7 @@
   <header><div class="container bar">
     <a class="logo" href="/#daily"><img src="mark.svg" width="32" height="32" alt="">Courtline</a>
     <nav aria-label="Sections">
-      <a href="/#daily">Daily</a><a href="/#checks">Index checks</a><a href="/#calendar">Calendar</a><a href="/#outlook">Archive</a><a href="/#forward">Forward</a><a href="/#backtest">Backtest</a>
+      <a href="/#daily">Daily</a><a href="/#scanner">Scanner</a><a href="/#checks">Index checks</a><a href="/#calendar">Calendar</a><a href="/#outlook">Archive</a><a href="/#forward">Forward</a><a href="/#backtest">Backtest</a>
       <a href="/research.html" aria-current="page">Research</a>
     </nav>
     <span class="mode">Research only</span>
@@ -103,6 +103,20 @@
           <p>We don’t have permission to record live prices. We log each missing price and skip the practice trade. We can’t say what it would’ve earned or lost.</p>
           <p>If your broker asks for more money and you can’t put it up, you may have to exit early. <a href="https://robinhood.com/us/en/learn/articles/sports-performance-index-futures/">Futures losses can exceed deposits.</a></p>
         </div>
+      </section>
+      <section class="paper" id="scanStudy">
+        <div>
+          <h2>What would wipe out a gain?</h2>
+          <p>The <a href="/#scanner">market scanner</a> starts with our rebuilt close. It adds projected points from games scheduled before your fixing date, assuming they finish on time. A late result, an unexpected lineup change or an error in our starting score could change the answer.</p>
+          <p>For a long, subtract the ask from the estimated final score. For a short, subtract that score from the bid. Multiply the difference by dollars per point, then subtract your total fees and the dollar cost of slippage.</p>
+          <p>Say you buy one Micro at 7,500 and expect 7,510. Those 10 points would be worth $1. With $0.30 in fees and two points of slippage, that leaves $0.50. If a game you counted on for 10 points adds zero, you’d lose $0.50 instead.</p>
+        </div>
+        <details open>
+          <summary>Why change one game?</summary>
+          <p>Steve Eisman suggests <a href="https://www.youtube.com/watch?v=eBJltAr3PjQ&amp;t=2025s">writing down what would prove you wrong</a>. We put that idea to work by replacing the most helpful game’s estimate with zero. We keep the price and side fixed. A loss in that example tells you how much the result depends on one game. Other games can go wrong too.</p>
+          <p>We tried a related check on one season of basketball forecasts. Each week we picked the team where our two models differed most. They picked the same direction in all 24 weeks and got it wrong together six times. Removing one game’s projection didn’t catch those mistakes. We keep the original forecast for ranking.</p>
+          <p>One team, Washington, came up in 14 of those 24 weeks and five of six four-week periods. That’s a lot of repeat picks. This test used game results alone. We still don’t know how the rankings would have done at real prices.</p>
+        </details>
       </section>
       <section class="paper">
         <div>

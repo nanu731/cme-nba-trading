@@ -1,5 +1,6 @@
 import { price, calendar, spreadPrice } from './pricing.mjs'
 import { names, logoURL } from './logos.mjs'
+import { mountScanner } from './scan-view.mjs'
 
 // Names stay in the accessibility tree even when a narrow table shows only logos.
 document.addEventListener('error',event=>{
@@ -240,7 +241,8 @@ const centralTime = new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',
 let checks
 function checkFreshness(){
   const now=new Date()
-  $('#stale').hidden=($('#daily').hidden && $('#calendar').hidden)||!daily||eastern.format(now)===daily.start
+  $('#stale').hidden=($('#daily').hidden && $('#calendar').hidden && $('#scanner').hidden)||!daily||eastern.format(now)===daily.start
+  refreshScan()
   if (!checks) return
   // At 9 a.m. Chicago time, yesterday replaces the day before as the latest due close.
   const due=day(central.format(now))-(centralTime.format(now)<'09:00'?2:1)
@@ -307,6 +309,7 @@ function dailyForecast(){
     '<p><strong>'+(missing?log.skipped+' missing quotes':log.skipped+' skipped')+' · '+log.decisions+' decisions'+(missing?' · 0 fills':'')+'</strong></p>'+
     (missing?'<p><strong>Why we skipped these trades.</strong> We don’t have permission to record live prices. Without them, we can’t tell whether a trade would cover its costs.</p>':'')+
     '<p>'+log.scored+' decisions scored to date. '+(log.scored===0?'Net result unknown.':'')+'</p>'+
+    '<p><a href="#scanner">Rank teams with your own prices →</a></p>'+
     '<p><a href="#checks">View index checks →</a></p>'+
     '<p><a href="#calendar">Compare two fixing dates →</a></p></div>'+
     (onPages?'<p class="footnote" id="automation" role="status">'+automation+'</p>':'')+
@@ -473,17 +476,19 @@ function showCalendar() {
   laterDates()
 }
 
+let refreshScan=()=>{}
 function refresh(){
   const view=location.hash==='#board'?'#outlook':
-    ['#outlook','#backtest','#forward','#calendar','#checks'].includes(location.hash)?location.hash:'#daily'
+    ['#outlook','#backtest','#forward','#calendar','#checks','#scanner'].includes(location.hash)?location.hash:'#daily'
   if (paper.open) paper.close()
-  for (const id of ['#daily','#outlook','#forward','#backtest','#calendar','#checks']) $(id).hidden=id!==view
+  for (const id of ['#daily','#outlook','#forward','#backtest','#calendar','#checks','#scanner']) $(id).hidden=id!==view
   for (const guide of $$('[data-guide]')) guide.hidden=guide.dataset.guide!==view
-  $('.switch').hidden=view==='#calendar'||view==='#checks'
+  $('.switch').hidden=view==='#calendar'||view==='#checks'||view==='#scanner'
   checkFreshness()
-  $('#title').textContent={'#daily':'Daily forecasts','#backtest':'Forecast backtest','#forward':'Forward test','#outlook':'Team outlook','#calendar':'Fixing calendar','#checks':'Index checks'}[view]
+  $('#title').textContent={'#daily':'Daily forecasts','#backtest':'Forecast backtest','#forward':'Forward test','#outlook':'Team outlook','#calendar':'Fixing calendar','#checks':'Index checks','#scanner':'Market scanner'}[view]
   $('#caption').textContent={'#daily':'','#backtest':'Basketball forecast accuracy · No trading returns',
     '#checks':'FSPI · Independent estimates for 30 NBA teams',
+    '#scanner':'Compare one contract held to the end. Prices stay in this tab. No orders or paper fills.',
     '#forward':'Issued Dec 20, 2026 UTC  ·  30 teams  ·  No trading positions',
     '#calendar':daily?'Forecast for '+label(day(daily.start),true)+' · Game dates in Eastern time · Schedule scenarios only':'Daily issue unavailable',
     '#outlook':'Retrospective snapshot through '+label(day(data.through),true)+'  ·  No live prices'}[view]
@@ -493,7 +498,7 @@ function refresh(){
   }
   for(const b of $$('[data-days]')) b.setAttribute('aria-pressed',+b.dataset.days===days)
   if(view==='#daily') dailyForecast()
-  else if(view==='#checks') return
+  else if(view==='#checks'||view==='#scanner') return
   else if(view==='#calendar') showCalendar()
   else if(view==='#backtest') backtest()
   else if(view==='#forward') forwardTest()
@@ -639,7 +644,9 @@ async function load(){
     $('#desk').hidden=false
     refresh()
     listen()
-    loadChecks()
+    loadChecks().then(()=>{
+      refreshScan=mountScanner(daily,checks,{club,day,label,labelISO,number,signed,usd,sign,eastern})
+    })
     $('#load').hidden=true
   } catch {
     $('#desk').hidden=true

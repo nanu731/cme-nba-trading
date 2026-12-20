@@ -18,7 +18,7 @@
   <header><div class="container bar">
     <a class="logo" href="#daily"><img src="mark.svg" width="32" height="32" alt="">Courtline</a>
     <nav aria-label="Sections">
-      <a href="#daily">Daily</a><a href="#checks">Index checks</a><a href="#calendar">Calendar</a><a href="#outlook">Archive</a><a href="#forward">Forward</a><a href="#backtest">Backtest</a>
+      <a href="#daily">Daily</a><a href="#scanner">Scanner</a><a href="#checks">Index checks</a><a href="#calendar">Calendar</a><a href="#outlook">Archive</a><a href="#forward">Forward</a><a href="#backtest">Backtest</a>
       <a href="/research.html">Research</a>
     </nav>
     <span class="mode">Research only</span>
@@ -44,6 +44,14 @@
           <p><strong>What’s the line?</strong>It’s our estimate of the team’s index. Every team starts at 7,500. Game results and stats move it up or down. Pick 7D to look back a week.</p>
           <p><strong>What’s the forecast?</strong>Pick 7 days at the top to look ahead a week. We aim for a range that catches about 8 out of 10 results. That doesn’t mean the team has an 80% chance of gaining points.</p>
           <p><strong>Is it worth a trade?</strong>The price may already reflect a great week. Check the team, contract date, official starting level, price and costs. If you’re missing any of those, skip the trade.</p>
+        </div>
+      </details>
+      <details class="guide" data-guide="#scanner" hidden>
+        <summary>How can a good team be a bad buy?</summary>
+        <div>
+          <p><strong>Choose when it ends</strong>Short and longer refer to time. The fixing is the official score that decides the payout. Use the exact same contract type and date for every team in a list.</p>
+          <p><strong>Read both prices</strong>Going long means buying at the ask. You want the final score to be higher. Going short means selling at the bid. You want it to be lower. Either way, the gap has to cover your costs.</p>
+          <p><strong>Look past first place</strong>Expected value (EV) is our estimate of the average gain or loss on one contract. A positive number can still turn into a loss. Pick a team to see what could wipe it out. Pass means neither side clears costs.</p>
         </div>
       </details>
       <details class="guide" data-guide="#checks" hidden>
@@ -131,6 +139,67 @@
           <div id="panel"></div>
         </section>
       </div>
+      <section id="scanner" hidden>
+        <p class="paper ahead" id="scanNotice" role="status">Matching the forecast to the previous close…</p>
+        <div id="scanDesk" hidden>
+          <div class="paper scanSetup">
+            <div class="scanFields">
+              <label>Time to fixing<select id="scanPeriod" name="period">
+                <option value="near">Short · 1–7 days</option><option value="far">Longer · 8–28 days</option>
+              </select></label>
+              <label>Contract<select id="scanProduct" name="product">
+                <option value="weekly">Micro weekly · $0.10/pt</option><option value="micro">Micro monthly · $0.10/pt</option>
+                <option value="standard">Standard monthly · $10/pt</option>
+              </select></label>
+              <label>Fixing date · 9 a.m. CT<select id="scanDate" name="fixing"></select></label>
+              <label>All fees ($)<input id="scanFee" type="text" inputmode="decimal" name="fees" autocomplete="off" placeholder="Required…" aria-describedby="costHelp"></label>
+              <label>Slippage (pts)<input id="scanSlip" type="text" inputmode="decimal" name="slippage" autocomplete="off" placeholder="Required…" aria-describedby="costHelp"></label>
+            </div>
+            <p class="note" id="costHelp">Enter total costs for one contract through settlement. Slippage is how much worse your price could be. The bid and ask already include the spread. Enter 0 only if you mean it.</p>
+            <p class="note" id="scanDates"></p>
+            <p class="note" id="scanRisk" hidden>Check the scoring rules. A filing mentions a change on Dec 31, 2026. We haven’t confirmed how it affects these estimates.</p>
+          </div>
+          <div id="scanBooks">
+            <section class="paper" id="scanEntry" aria-labelledby="quoteHead">
+              <div class="scanHead">
+                <h2 id="quoteHead">Enter prices</h2>
+                <p class="note">Use hypothetical prices or ones you have permission to use. Whole points only. Each date and contract has its own list. Reloading clears your entries.</p>
+                <details id="bulk">
+                  <summary>Paste several teams</summary>
+                  <label for="scanPaste">One team per line with its code, bid and ask. Separate them with commas, tabs or spaces. Leave out headers and thousands separators.</label>
+                  <textarea id="scanPaste" rows="4" spellcheck="false" autocomplete="off" name="prices" placeholder="Team code, bid, ask…"></textarea>
+                  <button type="button" class="primary" id="scanAdd">Fill empty rows</button>
+                  <p class="note" id="pasteMessage" role="status"></p>
+                </details>
+                <a href="#scanner" id="viewRanks">See rankings ↓</a>
+              </div>
+              <div class="scroll" tabindex="0" role="region" aria-label="Enter quotes for 30 teams">
+                <table><thead><tr><th>Team</th><th>Bid</th><th>Ask</th></tr></thead><tbody id="scanInputs"></tbody></table>
+              </div>
+            </section>
+            <section class="paper" id="scanOutput" aria-labelledby="rankHead">
+              <div class="scanHead">
+                <div class="rankBar">
+                  <h2 id="rankHead" tabindex="-1">Model EV after costs</h2>
+                  <label>Rank by <select id="scanOrder" name="order">
+                    <option value="best">Better side</option><option value="long">Long EV</option><option value="short">Short EV</option>
+                  </select></label>
+                </div>
+                <p class="note">Hypothetical dollars per contract using your costs and our rebuilt scores. We can’t verify official levels, prices or fills.</p>
+                <p id="scanCount" role="status"></p>
+                <p id="scanAge" class="note"></p>
+              </div>
+              <div class="scroll" tabindex="0" role="region" aria-label="Ranked teams and net dollars per contract">
+                <table><thead><tr><th>Rank</th><th>Team</th><th>Est. fixing</th><th>Long EV</th><th>Short EV</th><th>Better side</th></tr></thead>
+                  <tbody id="scanResults"></tbody>
+                </table>
+              </div>
+              <p class="footnote">Select a team to check the math. We rank before rounding for display. Missing prices get no rank. A high rank can still mean a loss. <a href="/research.html#scanStudy">What did we test?</a></p>
+            </section>
+          </div>
+          <aside class="paper" id="scanDetail" tabindex="-1" aria-labelledby="detailHead" hidden></aside>
+        </div>
+      </section>
       <section id="backtest" hidden></section>
       <section id="forward" class="paper" hidden></section>
       <section id="trend" class="paper" aria-label="Reconstructed team index">
