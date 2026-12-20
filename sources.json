@@ -1,0 +1,66 @@
+{
+  "through": "2026-12-18",
+  "inputs": {
+    "team_box_2022.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_team_boxscores/team_box_2022.csv",
+      "sha256": "1d323d52014fb89abe08aa1ccba0fb6f443473cfa62cc1691a2b47c7878ae798"
+    },
+    "nba_schedule_2022.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_schedules/nba_schedule_2022.csv",
+      "sha256": "8cd13a11b16aa49f26e766e7af1d674aecb96ef427bfe1655740b7fd252b24ed"
+    },
+    "team_box_2023.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_team_boxscores/team_box_2023.csv",
+      "sha256": "10daa4006b9f628ed4f45c5e7c3ca86141dfb6f1cf6a8be2d19fd266adad2706"
+    },
+    "team_boxscores_2023.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_team_boxscores/team_boxscores_2023.csv",
+      "sha256": "526d1eb44860eb6612383588dc3018b5bebe5b5afc8246b28f0d0ec56d1c2348"
+    },
+    "nba_schedule_2023.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_schedules/nba_schedule_2023.csv",
+      "sha256": "71aad62f4c082455ba7659b5cc900745a72b113b85bc22727ac04a603a9b5dca"
+    },
+    "team_box_2024.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_team_boxscores/team_box_2024.csv",
+      "sha256": "cdfcb44c26db3cd0431764c051e5e2badd6d94b73569a37146edc15d2ed42845"
+    },
+    "nba_schedule_2024.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_schedules/nba_schedule_2024.csv",
+      "sha256": "ae89a6e51dec1817b41e457d02ffc4cfc26d25b411d318906c1ec5f39a6c5527"
+    },
+    "team_box_2025.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_team_boxscores/team_box_2025.csv",
+      "sha256": "b743e0ec639e9312764c463798008e8b7b913cc2a356b02eb12af90435222119"
+    },
+    "team_boxscores_2025.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_team_boxscores/team_boxscores_2025.csv",
+      "sha256": "5c426deb97a203492070e03bd40040a6b1180c243986a6ed26abfc78bb942268"
+    },
+    "nba_schedule_2025.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_schedules/nba_schedule_2025.csv",
+      "sha256": "a7a5b6607a256c84a324f819e4461248bdff90a78b1ddb675a5a117a9a94e74f"
+    },
+    "team_box_2026.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_team_boxscores/team_box_2026.csv",
+      "sha256": "a4c79702a01a13d5755092a3167300259e48111ddce65a1e9c79e9b836eb138d"
+    },
+    "team_boxscores_2026.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/nba_stats_team_boxscores/team_boxscores_2026.csv",
+      "sha256": "b5133e5602d1ab9c4a4b4240aced7af3b6587e124f7ab7335b5de961c897ade8"
+    },
+    "nba_schedule_2026.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_schedules/nba_schedule_2026.csv",
+      "sha256": "5a4a7473fce1c49d56382211c5955ad405f421d59869143b1d501e997e79223e"
+    },
+    "team_box_2027.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_team_boxscores/team_box_2027.csv",
+      "sha256": "4a2edf470f83916063264e2e52fad5b0a87f5f04fd8a16e90b9ff59f86bc5111"
+    },
+    "nba_schedule_2027.csv": {
+      "url": "https://github.com/sportsdataverse/sportsdataverse-data/releases/download/espn_nba_schedules/nba_schedule_2027.csv",
+      "sha256": "50a6f8293eaff07cfc868b75f2054cb3d954e04acbd707d1dc63917c66fcb4d3"
+    }
+  },
+  "games_sha256": "6e43a73f840dff85b3f32f1b91ec66aad2d158c5daa7ca8811a7b9f361028b94"
+}
