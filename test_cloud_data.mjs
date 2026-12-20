@@ -22,7 +22,8 @@ test('no official reads before permission and due time, Cup result credited once
   const read=k=>{assert.equal(k,'grant');return grant}
   const report=indexes(data,'2026-12-14',t-1,read)
   assert.equal(report.checks.days[0].rows[0].status,'pending_publication')
-  assert.equal(report.trend.days[0].rows[2].estimate,7592)
+  assert.equal(report.trend.days[0].rows[2].estimate,7500)
+  assert.equal(report.trend.days[1].rows[2].estimate,7592)
   assert.equal(report.trend.days.at(-1).rows[2].estimate,7984)
   assert.equal(indexes(data,'2026-12-14',t).checks.days[0].rows[0].status,'no_license')
 })

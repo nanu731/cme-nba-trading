@@ -11,14 +11,17 @@ export function check(ok,message){if(!ok) throw new Error(message)}
 // Schedule cells contain multiline arrays with escaped quotes.
 export function csv(text){
   const rows=[]
-  let headers,fields=[],value='',quoted=false
+  let headers,fields=[],offset=0,quoted=false
   for(let i=0;i<=text.length;i++){
     const c=text[i]??'\n'
     if(c==='"'){
-      if(quoted && text[i+1]==='"'){value+='"';i++}
+      if(quoted && text[i+1]==='"')i++
       else quoted=!quoted
     }else if(!quoted && (c===','||c==='\n')){
-      fields.push(value);value=''
+      let value=text.slice(offset,i)
+      if(value.endsWith('\r'))value=value.slice(0,-1)
+      if(value.startsWith('"'))value=value.slice(1,-1).replaceAll('""','"')
+      fields.push(value);offset=i+1
       if(c==='\n'){
         if(!headers){headers=fields;check(headers.includes('game_id'),'headers')}
         else if(fields.length>1){
@@ -29,7 +32,7 @@ export function csv(text){
         }
         fields=[]
       }
-    }else if(c!=='\r')value+=c
+    }
   }
   check(!quoted && rows.length,'csv')
   return rows

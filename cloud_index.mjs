@@ -21,7 +21,7 @@ export function indexes({season,cup},through,now,read=()=>null){
   const adjustments={[cup.home]:points(cup.h,cup.a,true),[cup.away]:points(cup.a,cup.h,true)}
   const days=[],trend=[],reports=[],alerts=[]
   let i=0
-  for(let date=season[0].date;date<=through;date=add(date,1)){
+  for(let date=add(season[0].date,-1);date<=through;date=add(date,1)){
     while(season[i]?.date===date){
       const g=season[i++]
       regular[g.home]+=points(g.h,g.a);regular[g.away]+=points(g.a,g.h)

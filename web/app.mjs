@@ -31,7 +31,8 @@ const label = (n, long=false) => new Date(n * 86400000).toLocaleDateString('en-U
 const paper = $('#scenario')
 const form = $('#quote')
 const search = $('.search input')
-let data, issued, daily, comparisons, team, days = 7, sort = 'estimate', direction = -1, panel = 'games'
+let data, issued, daily, comparisons, team, sort = 'estimate', direction = -1, panel = 'games'
+let days = new URLSearchParams(location.search).get('forecast')==='28'?28:7
 let lastScenario
 let compareDaily=false
 const points = path => {
@@ -542,6 +543,9 @@ function listen(){
   form.elements.size.onchange=()=>{form.elements.fee.value=''}
   for (const b of $$('[data-days]')) b.onclick=()=>{
     days=+b.dataset.days
+    const url=new URL(location.href)
+    url.searchParams.set('forecast',String(days))
+    history.replaceState(history.state,'',url)
     refresh()
     if(!$('#outlook').hidden) $('.scroll').scrollTop=0
   }
