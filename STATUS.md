@@ -4,9 +4,9 @@ Started from main at ded3d1c. This checkout owns the record. See [the scope and 
 
 ## Published and verified
 
-- [Courtline on Pages](https://cme-nba-trading.pages.dev/) returned HTTP 200. The static deployment [a9230073](https://a9230073.cme-nba-trading.pages.dev/) used the web tree at 94641b4. Verified content security headers and the deployed app with headless Chrome. GitHub is private. Only site files are public.
-- The [basketball study](STUDY.md) at ca1573c covers 6,150 prior games and 410 current-season finals. Team decomposition b248e02 and sensitivity check 6cd671e retain the freeze. Independent reruns measured a maximum 0.078 point shift in the December snapshot after three input corrections.
-- Commit 4b1070b freezes the first prospective study. Its 60 forecasts reproduced to six decimal places. Offline replication a350f85 reproduced web data, windows and team report byte for byte.
+- [Courtline on Pages](https://cme-nba-trading.pages.dev/) returned HTTP 200. The static deployment [a9230073](https://a9230073.cme-nba-trading.pages.dev/) used the web tree at be87e5f. Verified content security headers and the deployed app with headless Chrome. GitHub is private. Only site files are public.
+- The [basketball study](STUDY.md) at 183ca18 covers 6,150 prior games and 410 current-season finals. Team decomposition 9332d05 and sensitivity check 92aad0d retain the freeze. Independent reruns measured a maximum 0.078 point shift in the December snapshot after three input corrections.
+- Commit a8a994d freezes the first prospective study. Its 60 forecasts reproduced to six decimal places. Offline replication 61159e0 reproduced web data, windows and team report byte for byte.
 - 21 Python tests and 17 Node tests passed. Browser checks exercised all 60 projections, filtering, sorting, keyboard and mobile navigation, pricing and stale display prevention, incomplete JSON and horizontal reflow at 320, 390, 768, 1024 and 1440 CSS pixels. This was browser emulation without physical-device or assistive-technology user testing.
 
 ## Independent review

@@ -1,4 +1,4 @@
-"""Read-only checks against the Paired study frozen at ca1573c. See SENSITIVITY.md."""
+"""Read-only checks against the Paired study frozen at 183ca18. See SENSITIVITY.md."""
 import csv
 import hashlib
 import json
@@ -15,7 +15,7 @@ from study import bounds, errors, replay, rmse
 def pinned(path, digest):
     data = Path(path).read_bytes()
     if hashlib.sha256(data).hexdigest() != digest:
-        raise ValueError(f"Expected the frozen {path} from ca1573c")
+        raise ValueError(f"Expected the frozen {path} from 183ca18")
     return data
 
 

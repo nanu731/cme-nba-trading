@@ -35,6 +35,6 @@ Each run recalibrated the Paired prediction ranges on 2024–25 alone. Test cove
 
 ## Reproduction and limits
 
-Run `python3 -B sensitivity.py` from the repository root with the original local `private/games.json` identified by [sources.json](sources.json). The [script](sensitivity.py) checks the file hashes against commit `ca1573c`, then reproduces the Paired forecasts in [windows.csv](windows.csv) and [web/study.json](web/study.json) and the published error metrics within 0.00000001 points. It checks dates, teams, game counts and outcomes for every historical window. Each scenario starts from a fresh in-memory copy and writes no study files.
+Run `python3 -B sensitivity.py` from the repository root with the original local `private/games.json` identified by [sources.json](sources.json). The [script](sensitivity.py) checks the file hashes against commit `183ca18`, then reproduces the Paired forecasts in [windows.csv](windows.csv) and [web/study.json](web/study.json) and the published error metrics within 0.00000001 points. It checks dates, teams, game counts and outcomes for every historical window. Each scenario starts from a fresh in-memory copy and writes no study files.
 
 This is a post hoc check of three flagged games. It keeps the [protocol](SPEC.md), model and parameters fixed. It cannot estimate the frequency of other box or schedule errors, establish independent forward performance or justify choosing a different model from the test results.
