@@ -35,6 +35,11 @@ test('fails closed on invalid numbers, costs, sizes and non-tradable spreads', (
 // Invented inputs with a simulated clock. No observed quotes or settlements.
 const now = Date.parse('2027-02-03T00:00:00Z')
 const id = { team: 'BOS', product: 'BOS4B', securityId: '123', size: 'micro', expiry: '2026-12-22T15:00:00Z' }
+const instrument = {
+  team: 'BOS', product: 'BOS4B', securityId: '123', size: 'micro', contractMonth: '202612',
+  source: 'synthetic definition', updatedAt: '2026-12-14T20:00:00Z', receivedAt: '2026-12-20T14:00:00Z',
+  activationAt: '2026-12-14T23:00:00Z', lastTradeAt: '2026-12-22T15:00:00Z',
+}
 const forecast = {
   ...id, source: 'synthetic model', cutoffAt: '2026-12-20T15:00:00Z',
   createdAt: '2026-12-20T15:01:00Z', decisionAt: '2026-12-20T15:05:00Z',
@@ -49,8 +54,8 @@ const settlement = {
   ...id, source: 'synthetic final', publishedAt: '2026-12-22T15:00:01Z',
   kind: 'final', level: 7490.25,
 }
-const run = (f = {}, q = {}, s = {}) => replay(
-  [{ ...forecast, ...f }], [{ ...quote, ...q }], [{ ...settlement, ...s }], now,
+const run = (f = {}, q = {}, s = {}, i = {}) => replay(
+  [{ ...forecast, ...f }], [{ ...quote, ...q }], [{ ...settlement, ...s }], [{ ...instrument, ...i }], now,
 )[0]
 
 test('settlement can change the result but never the earlier side or expected net', () => {
@@ -76,7 +81,8 @@ test('a tie stays flat, and a short enters at the bid', () => {
   assert.equal(short.netUSD, 0.275)
   assert.equal(short.extraTickUSD, 0.175)
   const standard = { product: 'BOSB', size: 'standard', expiry: '2027-02-01T15:00:00Z' }
-  assert.equal(run(standard, standard, { ...standard, publishedAt: '2027-02-01T15:00:00Z' }).netUSD, -117.8)
+  assert.equal(run(standard, standard, { ...standard, publishedAt: standard.expiry },
+    { product: 'BOSB', size: 'standard', lastTradeAt: standard.expiry, contractMonth: '202701' }).netUSD, -117.8)
 })
 
 test('rejects absent, duplicate, unmatched, misidentified or contaminated records', () => {
@@ -84,7 +90,7 @@ test('rejects absent, duplicate, unmatched, misidentified or contaminated record
     [[], [], []], [[forecast], [quote], []], [[forecast], [], [settlement]],
     [[forecast, forecast], [quote], [settlement]], [[forecast], [quote, quote], [settlement]],
     [[forecast], [quote], [settlement, settlement]],
-  ]) assert.throws(() => replay(...rows, now))
+  ]) assert.throws(() => replay(...rows, [instrument], now))
   assert.throws(() => run({ team: 'LAL' }))
   assert.throws(() => run({ securityId: '124' }))
   assert.throws(() => run({}, {}, { securityId: '124' }))
@@ -115,13 +121,15 @@ test('rejects stale, ambiguous, future and out-of-sequence timestamps', () => {
 test('rejects a reported executable quote during Saturday maintenance in Chicago', () => {
   const f = { cutoffAt: '2026-12-19T07:30:00Z', createdAt: '2026-12-19T07:59:00Z' }
   const at = '2026-12-19T08:00:00Z'
-  assert.throws(() => run({ ...f, decisionAt: at }, { quotedAt: at, receivedAt: at }), /maintenance/)
+  assert.throws(() => run({ ...f, decisionAt: at }, { quotedAt: at, receivedAt: at },
+    {}, { receivedAt: '2026-12-19T07:00:00Z' }), /maintenance/)
 })
 
 test('joins independently ordered records by instrument and keeps abstentions', () => {
   const other = { team: 'CHI', product: 'CHI4B', securityId: '456' }
   const results = replay([forecast, { ...forecast, ...other, fair: 7505 }],
-    [{ ...quote, ...other }, quote], [settlement, { ...settlement, ...other }], now)
+    [{ ...quote, ...other }, quote], [settlement, { ...settlement, ...other }],
+    [{ ...instrument, ...other }, instrument], now)
   assert.deepEqual(results.map(r => [r.team, r.side]), [['BOS', 'long'], ['CHI', 'flat']])
 })
 
@@ -133,4 +141,60 @@ test('requires costs, executable two-sided depth and a centipoint final', () => 
   for (const s of [{ kind: 'daily' }, { level: 7500.001 }, { level: null }]) {
     assert.throws(() => run({}, {}, s))
   }
+})
+
+test('three matching private rows cannot replace a dated instrument definition', () => {
+  for (const definitions of [undefined, [], [instrument, instrument]]) {
+    assert.throws(() => replay([forecast], [quote], [settlement], definitions, now))
+  }
+  for (const i of [
+    { securityId: '456' }, { product: 'BOS5B' }, { team: 'CHI' }, { size: 'standard' },
+    { lastTradeAt: '2026-12-29T15:00:00Z' }, { receivedAt: '2026-12-20T15:02:00Z' },
+    { updatedAt: '2026-12-20T14:00:01Z' }, { activationAt: '2026-12-20T15:04:59.001Z' },
+    { receivedAt: '2026-12-19T15:04:59Z' }, { source: '' }, { contractMonth: '202701' },
+  ]) assert.throws(() => run({}, {}, {}, i))
+})
+
+test('rejects a monthly termination during the weekend even when all inputs agree', () => {
+  const weekend = { product: 'BOSBM', expiry: '2027-01-03T15:00:00Z' }
+  assert.throws(() => run(weekend, weekend, { ...weekend, publishedAt: weekend.expiry },
+    { product: weekend.product, lastTradeAt: weekend.expiry }), /serial/)
+})
+
+test('rejects overlapping security IDs and weekly aliases at the same fixing', () => {
+  const pair = other => replay([forecast, { ...forecast, ...other }],
+    [quote, { ...quote, ...other }], [settlement, { ...settlement, ...other }],
+    [instrument, { ...instrument, ...other }], now)
+  assert.throws(() => pair({ team: 'CHI', product: 'CHI4B' }), /overlap/)
+  assert.throws(() => pair({ product: 'BOS5B', securityId: '456' }), /weekly/)
+})
+
+test('later ID reuse is possible only after the previous trading interval ends', () => {
+  const other = { team: 'CHI', product: 'CHI5B' }
+  const nextWeek = { ...other, expiry: '2026-12-29T15:00:00Z' }
+  const pair = activationAt => replay([
+    forecast, { ...forecast, ...nextWeek, cutoffAt: '2026-12-24T14:00:00Z',
+      createdAt: '2026-12-24T15:00:00Z', decisionAt: '2026-12-24T15:05:00Z' },
+  ], [
+    quote, { ...quote, ...nextWeek, quotedAt: '2026-12-24T15:04:59Z', receivedAt: '2026-12-24T15:04:59Z' },
+  ], [
+    settlement, { ...settlement, ...nextWeek, publishedAt: nextWeek.expiry },
+  ], [
+    { ...instrument, ...other, activationAt, lastTradeAt: nextWeek.expiry,
+      updatedAt: '2026-12-23T00:00:00Z', receivedAt: '2026-12-24T14:00:00Z' }, instrument,
+  ], now)
+  assert.throws(() => pair('2026-12-22T14:59:59Z'), /overlap/)
+  assert.equal(pair('2026-12-23T00:00:00Z').length, 2)
+})
+
+test('rejects a Tuesday outside the weekly season and an entry at termination', () => {
+  const expiry = '2027-06-15T14:00:00Z'
+  assert.throws(() => replay([{ ...forecast, expiry }], [{ ...quote, expiry }],
+    [{ ...settlement, expiry, publishedAt: expiry }],
+    [{ ...instrument, contractMonth: '202706', lastTradeAt: expiry }],
+    Date.parse('2027-06-16T00:00:00Z')), /weekly/)
+  assert.throws(() => run({
+    cutoffAt: '2026-12-22T14:00:00Z', createdAt: '2026-12-22T14:59:00Z', decisionAt: id.expiry,
+  }, { quotedAt: id.expiry, receivedAt: id.expiry }, {}, { receivedAt: '2026-12-22T14:00:00Z' }),
+  /trading window/)
 })

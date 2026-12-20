@@ -31,47 +31,81 @@ function maintenance(ms) {
 }
 
 // The product root alone repeats. Include the verified expiry in every join.
-function contract({ team, product, size, expiry, securityId }) {
+function contract({ team, product, size, securityId }, expiry) {
   const expires = time(expiry)
   const { weekday, month, day, hour, minute } = central(expires)
   check(teams.has(team) && typeof product === 'string' && ['micro', 'standard'].includes(size),
     'Invalid team, product or size')
-  check(typeof securityId === 'string' && /^[1-9]\d*$/.test(securityId), 'Invalid security ID')
+  check(typeof securityId === 'string' && /^[1-9]\d*$/.test(securityId) && +securityId <= 2147483647,
+    'Invalid security ID')
   check(+hour === 9 && +minute === 0 && expires % 60000 === 0, 'Expected 09:00 CT expiry')
   if (size === 'micro' && /^[A-Z]{3}[1-5]B$/.test(product)) {
     check(product.startsWith(team) && weekday === 'Tue' && ![7, 8, 9].includes(+month),
       'Invalid weekly product or expiry')
   } else {
-    check(product === team + (size === 'micro' ? 'BM' : 'B') && +day <= 7 &&
+    check(product === team + (size === 'micro' ? 'BM' : 'B') && +day <= 7 && !['Sat', 'Sun'].includes(weekday) &&
       ![8, 9, 10].includes(+month), 'Invalid serial product or expiry')
   }
   return product + '/' + expires
 }
 
-function index(rows, fields) {
+function index(rows, fields, expiryField = 'expiry') {
   check(Array.isArray(rows) && rows.length, 'Missing records')
-  const allowed = ['team', 'product', 'size', 'expiry', 'securityId', 'source', ...fields]
+  const allowed = ['team', 'product', 'size', expiryField, 'securityId', 'source', ...fields]
   const records = new Map()
   for (const row of rows) {
     check(row && Object.keys(row).length === allowed.length && allowed.every(k => Object.hasOwn(row, k)),
       'Missing or unexpected fields')
     check(typeof row.source === 'string' && row.source.trim(), 'Missing source')
-    const key = contract(row)
+    const key = contract(row, row[expiryField])
     check(!records.has(key), 'Duplicate contract')
     records.set(key, row)
   }
   return records
 }
 
+function definitions(rows) {
+  const records = index(rows, ['updatedAt', 'receivedAt', 'activationAt', 'contractMonth'], 'lastTradeAt')
+  const ends = new Map()
+  const weekly = new Set()
+  const ordered = [...records.values()].sort((a, b) => time(a.activationAt) - time(b.activationAt))
+  for (const d of ordered) {
+    const start = time(d.activationAt)
+    const end = time(d.lastTradeAt)
+    check(start < end && time(d.updatedAt) <= time(d.receivedAt), 'Invalid definition timestamps')
+    check(!ends.has(d.securityId) || start > ends.get(d.securityId), 'Security ID overlap')
+    ends.set(d.securityId, end)
+
+    const month = d.contractMonth
+    check(typeof month === 'string' && /^\d{4}(0[1-6]|1[012])$/.test(month), 'Invalid contract month')
+    const next = Date.UTC(+month.slice(0, 4), +month.slice(4), 1)
+    const firstWeek = end >= next && end < next + 7 * 86_400_000
+    if (/\dB$/.test(d.product)) {
+      // The definition supplies the weekly digit. Never infer one from a Tuesday.
+      const sameMonth = d.lastTradeAt.slice(0, 7).replace('-', '') === month
+      check(!month.endsWith('06') && (sameMonth || firstWeek), 'Invalid weekly contract month')
+      const fixing = d.team + '/' + end
+      check(!weekly.has(fixing), 'Duplicate weekly fixing')
+      weekly.add(fixing)
+    } else {
+      check(firstWeek, 'Invalid serial contract month')
+    }
+  }
+  return records
+}
+
 // Freeze the decision without access to the final settlement.
-function decide(f, q) {
+function decide(f, q, d) {
   const decision = time(f.decisionAt)
   const created = time(f.createdAt)
   const cutoff = time(f.cutoffAt)
   const quoted = time(q.quotedAt)
   const received = time(q.receivedAt)
-  check(cutoff <= created && created < quoted && received >= quoted && received <= decision &&
-    decision < time(f.expiry), 'Out-of-sequence decision')
+  const snapshot = time(d.receivedAt)
+  check(snapshot <= created && decision - snapshot <= 86_400_000, 'Late or stale definition snapshot')
+  check(time(d.activationAt) <= quoted && decision < time(d.lastTradeAt), 'Outside trading window')
+  check(cutoff <= created && created < quoted && received >= quoted && received <= decision,
+    'Out-of-sequence decision')
   check(decision - cutoff <= 86_400_000 && decision - created <= 3_600_000 &&
     decision - quoted <= 5000, 'Stale inputs')
   check(quoted >= Date.parse('2026-12-15T00:00:00Z') && !maintenance(quoted) && !maintenance(decision) &&
@@ -84,13 +118,16 @@ function decide(f, q) {
   return { inputs, side, expectedUSD: side === 'flat' ? 0 : expected[side] }
 }
 
-export function replay(forecasts, quotes, settlements, now = Date.now()) {
+export function replay(forecasts, quotes, settlements, instruments, now = Date.now()) {
+  const listings = definitions(instruments)
   const models = index(forecasts, ['cutoffAt', 'createdAt', 'decisionAt', 'fair', 'fee', 'slip'])
   const books = index(quotes, ['quotedAt', 'receivedAt', 'executable', 'bid', 'ask', 'bidSize', 'askSize'])
+  check(models.size === listings.size, 'Unmatched instrument definitions')
   check(models.size === books.size, 'Unmatched quotes')
   const decisions = Array.from(models, ([key, f]) => {
+    check(listings.get(key)?.securityId === f.securityId, 'Missing matching instrument definition')
     check(books.get(key)?.securityId === f.securityId, 'Missing matching quote')
-    return { key, f, ...decide(f, books.get(key)) }
+    return { key, f, ...decide(f, books.get(key), listings.get(key)) }
   })
 
   const finals = index(settlements, ['publishedAt', 'kind', 'level'])
@@ -114,7 +151,7 @@ export function replay(forecasts, quotes, settlements, now = Date.now()) {
 if (import.meta.main) {
   try {
     const read = name => JSON.parse(readFileSync(new URL('./private/' + name + '.json', import.meta.url), 'utf8'))
-    const paper = replay(read('forecasts'), read('quotes'), read('settlements'))
+    const paper = replay(read('forecasts'), read('quotes'), read('settlements'), read('instruments'))
     const entries = paper.filter(r => r.side !== 'flat').length
     console.log(JSON.stringify({ contracts: paper.length, entries, paper }, null, 2))
   } catch (error) {
