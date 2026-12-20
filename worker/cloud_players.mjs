@@ -1,5 +1,5 @@
 // Use NBA person IDs throughout. ESPN supplies team results only.
-import {add,check,csv} from './cloud_data.mjs'
+import {add,check,csv,dateET,teams} from './cloud_data.mjs'
 
 const root='https://github.com/sportsdataverse/sportsdataverse-data/releases/download/'
 async function source(path){
@@ -67,4 +67,43 @@ export async function players(season,start,seed,load=source){
   check(keys.size===ready.length && keys.size===expected.length &&
     expected.every(g=>keys.has(key(g.date,g.home,g.away))),'missing player history')
   return {through,games:ready}
+}
+
+// Sleeper permits one player-map request per day for noncommercial research.
+// Reserve before I/O so even a timeout or interrupted alarm consumes today's attempt.
+async function activePlayers(){
+  const response=await fetch('https://api.sleeper.app/v1/players/nba?active=true',
+    {signal:AbortSignal.timeout(12000),redirect:'error'})
+  check(response.ok,'Sleeper unavailable')
+  return response.json()
+}
+
+export async function sleeper(db,start,clock=Date.now,load=activePlayers){
+  const key='sleeper/'+start,attempt='sleeperAttempt/'+start
+  const now=clock(),gap={at:new Date(now).toISOString(),rows:[],ok:false}
+  if(dateET(now)!==start)return gap
+  if(db.has(attempt))return db.read(key)??db.read(attempt)
+  db.once(attempt,gap)
+  try{
+    const data=await load(),received=clock()
+    check(received>=now && dateET(received)===start && data && !Array.isArray(data),'invalid snapshot')
+    const rows=[]
+    let roster=false
+    for(const p of Object.values(data)){
+      if(p?.sport!=='nba' || p.active!==true || !teams.includes(p.team) ||
+        typeof p.full_name!=='string' || !p.full_name.trim())continue
+      roster=true
+      // news_updated measures general news freshness, not the injury publication time.
+      const updated=p.news_updated,status=p.injury_status
+      if(['Out','Doubtful','Questionable','Probable'].includes(status) &&
+        Number.isSafeInteger(updated) && updated<=received && received-updated<=48*3600000)
+        rows.push({code:p.team,name:p.full_name.trim(),status,updated})
+    }
+    check(roster,'no active players')
+    const result={at:new Date(received).toISOString(),rows,ok:true}
+    db.once(key,result)
+    return result
+  }catch{
+    return gap
+  }
 }

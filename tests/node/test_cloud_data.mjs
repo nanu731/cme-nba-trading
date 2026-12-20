@@ -38,7 +38,7 @@ test('one hundredth discrepancy stays private and bad releases fail closed',()=>
     assert.equal(check([{...row,...patch}]).reports[0].rows[2].status,'invalid')
 })
 
-import {players} from '../../worker/cloud_players.mjs'
+import {players,sleeper} from '../../worker/cloud_players.mjs'
 test('player source matches IDs and permits only a single missing day',async()=>{
   const game={date:'2026-12-19',home:'ATL',away:'BOS',h:{pts:100},a:{pts:95}}
   const schedule='game_id,season,season_type,game_date,home_team_abbreviation,away_team_abbreviation,home_pts,away_pts\n1,2027,regular-season,2026-12-19,ATL,BOS,100,95'
@@ -51,4 +51,37 @@ test('player source matches IDs and permits only a single missing day',async()=>
   assert.equal((await load([])).through,'2026-12-18')
   await assert.rejects(load([],'2026-12-21'),/missing player history/)
   await assert.rejects(load(rows.slice(1)),/minutes/)
+})
+
+function cache(){
+  const db=new Map()
+  return {read:k=>db.get(k),has:k=>db.has(k),once:(k,v)=>{if(!db.has(k))db.set(k,v)}}
+}
+test('Sleeper retains recent statuses only and reuses the snapshot across alarms',async()=>{
+  const db=cache(),day=dateET(t),clock=()=>t
+  const player={sport:'nba',active:true,team:'BOS',full_name:'Player One',injury_status:'Out',
+    news_updated:t-48*3600000,injury_notes:'private'}
+  const data=Object.fromEntries([{}, {news_updated:t+1},{news_updated:player.news_updated-1},
+    {news_updated:null},{active:false},{sport:'nfl'},{team:null},{injury_status:'Active'}]
+    .map((patch,i)=>[i,{...player,...patch}]))
+  let requests=0
+  const read=()=>sleeper(db,day,clock,async()=>{requests++;return data})
+  const result=await read()
+  assert.deepEqual(result,{at:new Date(t).toISOString(),ok:true,
+    rows:[{code:'BOS',name:'Player One',status:'Out',updated:player.news_updated}]})
+  assert.deepEqual(await read(),result)
+  assert.equal(requests,1)
+})
+test('failed Sleeper attempts consume the daily request even on concurrent retries',async()=>{
+  for(const load of [async()=>{throw Error('timeout')},async()=>({}),async()=>null]){
+    const db=cache()
+    let requests=0
+    const read=day=>sleeper(db,day,()=>t,()=>{requests++;return load()})
+    assert.equal((await read(add(dateET(t),-1))).ok,false)
+    assert.equal(requests,0)
+    const results=await Promise.all([read(dateET(t)),read(dateET(t))])
+    assert.ok(results.every(r=>!r.ok && !r.rows.length))
+    assert.equal((await read(dateET(t))).ok,false)
+    assert.equal(requests,1)
+  }
 })
