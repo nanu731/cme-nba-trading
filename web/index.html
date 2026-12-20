@@ -11,11 +11,11 @@
   <script type="module" src="app.mjs"></script>
 </head>
 <body>
-  <a class="skip" href="#main">Skip to outlook</a>
+  <a class="skip" href="#main">Skip to content</a>
   <header><div class="container bar">
-    <a class="logo" href="#outlook"><img src="mark.svg" width="32" height="32" alt="">Courtline</a>
+    <a class="logo" href="#daily"><img src="mark.svg" width="32" height="32" alt="">Courtline</a>
     <nav aria-label="Sections">
-      <a href="#outlook">Team outlook</a><a href="#forward">Forward</a><a href="#backtest">Backtest</a>
+      <a href="#daily">Daily</a><a href="#outlook">Archive</a><a href="#forward">Forward</a><a href="#backtest">Backtest</a>
       <a href="/research.html">Research</a>
     </nav>
     <span class="mode">Research only</span>
@@ -27,8 +27,9 @@
       <div class="heading">
         <div>
           <p class="kicker">NBA futures research</p>
-          <h1 id="title" tabindex="-1">Team outlook</h1>
-          <p class="sub" id="caption"></p>
+          <h1 id="title" tabindex="-1">Daily forecasts</h1>
+          <p class="sub" id="caption" aria-live="polite"></p>
+          <p class="sub neg" id="stale" role="status" hidden>Stale forecast · This issue is for a different Eastern date. <a href="./">Check for a new issue</a></p>
         </div>
         <div class="switch" role="group" aria-label="Forecast window">
           <button data-days="7">7 days</button><button data-days="28">28 days</button>
@@ -81,6 +82,7 @@
       </div>
       <section id="backtest" hidden></section>
       <section id="forward" class="paper" hidden></section>
+      <section id="daily" aria-label="Daily forecasts" hidden></section>
     </div>
   </main>
   <footer class="container">

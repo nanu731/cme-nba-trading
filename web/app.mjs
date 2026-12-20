@@ -24,7 +24,7 @@ const label = (n, long=false) => new Date(n * 86400000).toLocaleDateString('en-U
 const paper = $('#scenario')
 const form = $('#quote')
 const search = $('.search input')
-let data, issued, team, days = 7, sort = 'estimate', direction = -1, panel = 'games'
+let data, issued, daily, team, days = 7, sort = 'estimate', direction = -1, panel = 'games'
 let lastScenario
 const points = path => {
   let total = 0
@@ -176,24 +176,72 @@ function forwardTest() {
       names[code],r.games,'<strong class="'+sign(r.estimate)+'">'+signed(r.estimate)+'</strong>',
       signed(r.low,0)+' to '+signed(r.high,0)]))+'</div>'
 }
+const eastern = new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'})
+function checkFreshness(){
+  $('#stale').hidden=$('#daily').hidden||!daily||eastern.format(new Date())===daily.start
+}
+function completeDaily(d) {
+  const count = n => Number.isInteger(n) && n>=0
+  return d.model==='Paired' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(d.issuedUtc) &&
+    eastern.format(new Date(d.issuedUtc))===d.start &&
+    d.through===labelISO(day(d.start)-1) && day(d.lastRegularGame)>=day(d.start) &&
+    [d.seasonGames,d.paper.skipped,d.paper.decisions,d.paper.scored].every(count) &&
+    d.teams.length===30 && new Set(d.teams.map(t=>t.code)).size===30 &&
+    d.teams.every(t=>Object.hasOwn(names,t.code) && [7,28].every(n=>{
+      const p=t[n]
+      return count(p.games) && p.games<=n && [p.estimate,p.low,p.high].every(Number.isFinite) &&
+        p.low<=p.estimate && p.estimate<=p.high
+    }))
+}
+
+function dailyForecast(){
+  if (!daily) {
+    $('#daily').innerHTML='<p class="paper ahead">Daily forecasts unavailable. <a href="./">Retry</a> or <a href="#outlook">open the archive</a>.</p>'
+    return
+  }
+  const {start,through,issuedUtc,seasonGames,lastRegularGame,paper:log}=daily
+  const end=Math.min(day(start)+days-1,day(lastRegularGame))
+  $('#caption').textContent=label(day(start),true)+' – '+label(end,true)+' Eastern · Regular season only'
+  const rows=[...daily.teams].sort((a,b)=>b[days].estimate-a[days].estimate)
+  const scale=Math.max(1,...rows.map(t=>Math.max(-t[days].low,t[days].high)))
+  const x=n=>(86+82*n/scale).toFixed(1)
+  const comparison=table(['Team','Games','Change','80% range','Change relative to zero'],rows.map(t=>{
+    const p=t[days]
+    return ['<span class="tag">'+t.code+'</span><span class="fullName">'+names[t.code]+'</span>',p.games,
+      '<strong class="'+sign(p.estimate)+'">'+signed(p.estimate)+'</strong>',signed(p.low,0)+' to '+signed(p.high,0),
+      '<svg aria-hidden="true" width="172" height="18"><path d="M86 0v18" stroke="#8494ac"/>'+
+      '<path d="M'+x(p.low)+' 9H'+x(p.high)+'" stroke="#adc0f5" stroke-width="5" stroke-linecap="round"/>'+
+      '<circle cx="'+x(p.estimate)+'" cy="9" r="4" fill="#234cd9"/></svg>']
+  }))
+  const missing=log.reason==='no_entitlement' && log.decisions===0
+  $('#daily').innerHTML='<div class="paper"><div class="ahead"><h2 id="dailyTitle">Projected change in game points</h2>'+
+    '<p>Paired model · '+number(seasonGames)+' games this season through '+label(day(through),true)+'</p></div>'+
+    '<div class="scroll" tabindex="0" role="region" aria-labelledby="dailyTitle">'+comparison+'</div>'+
+    '<p class="footnote">Approximate 80% ranges use past forecast errors. Changes exclude bonuses, playoffs and the Cup final. <a href="/research.html">How scoring works</a></p></div>'+
+    '<aside class="paper"><div class="ahead"><h2>Paper trading</h2>'+
+    '<p><strong>'+(missing?log.skipped+' missing quotes':log.skipped+' skipped')+' · '+log.decisions+' decisions'+(missing?' · 0 fills':'')+'</strong></p>'+
+    (missing?'<p>The log records each missing quote. We have no permission to capture live bids and asks.</p>':'')+
+    '<p>'+log.scored+' decisions scored to date. '+(log.scored===0?'Net result unknown.':'')+'</p></div>'+
+    '<p class="footnote">Issued '+label(day(issuedUtc.slice(0,10)),true)+' at '+issuedUtc.slice(11,16)+' UTC. Game forecasts exclude futures prices and official index levels.</p></aside>'
+}
 function refresh(){
-  const test = location.hash==='#backtest'
-  const prospective = location.hash==='#forward'
+  const view=location.hash==='#board'?'#outlook':
+    ['#outlook','#backtest','#forward'].includes(location.hash)?location.hash:'#daily'
   if (paper.open) paper.close()
-  $('#outlook').hidden=test||prospective
-  $('#backtest').hidden=!test
-  $('#forward').hidden=!prospective
-  $('#title').textContent=test?'Forecast backtest':prospective?'Forward test':'Team outlook'
-  $('#caption').textContent=test?'Basketball forecast accuracy · No trading returns':prospective?
-    'Issued Dec 20, 2026 UTC  ·  30 teams  ·  No trading positions':
-    'Retrospective snapshot through '+label(day(data.through),true)+'  ·  No live prices'
+  for (const id of ['#daily','#outlook','#forward','#backtest']) $(id).hidden=id!==view
+  checkFreshness()
+  $('#title').textContent={'#daily':'Daily forecasts','#backtest':'Forecast backtest','#forward':'Forward test','#outlook':'Team outlook'}[view]
+  $('#caption').textContent={'#daily':'','#backtest':'Basketball forecast accuracy · No trading returns',
+    '#forward':'Issued Dec 20, 2026 UTC  ·  30 teams  ·  No trading positions',
+    '#outlook':'Retrospective snapshot through '+label(day(data.through),true)+'  ·  No live prices'}[view]
   for (const a of $$('nav a')) {
-    if(a.hash===(test?'#backtest':prospective?'#forward':'#outlook')) a.setAttribute('aria-current','page')
+    if(a.hash===view) a.setAttribute('aria-current','page')
     else a.removeAttribute('aria-current')
   }
   for(const b of $$('[data-days]')) b.setAttribute('aria-pressed',+b.dataset.days===days)
-  if(test) backtest()
-  else if(prospective) forwardTest()
+  if(view==='#daily') dailyForecast()
+  else if(view==='#backtest') backtest()
+  else if(view==='#forward') forwardTest()
   else {board(); detail()}
 }
 
@@ -241,6 +289,9 @@ function priceTest(event) {
   } catch(error) { $('#result').textContent=error.message }
 }
 function listen(){
+  setInterval(checkFreshness,60000)
+  document.addEventListener('visibilitychange',checkFreshness)
+  $('.skip').onclick=event=>{event.preventDefault();$('#title').focus()}
   $('#check').onclick=()=>{
     const key=team.code+days
     if(lastScenario!==key) {form.reset();lastScenario=key}
@@ -302,6 +353,13 @@ async function load(){
     const response=await fetch('study.json')
     if(!response.ok) throw new Error('Study unavailable')
     data=await response.json()
+    try {
+      const response=await fetch('daily.json',{cache:'no-cache'})
+      if(response.ok) {
+        const snapshot=await response.json()
+        if(completeDaily(snapshot)) daily=snapshot
+      }
+    } catch { /* A missing daily issue must not hide the frozen studies. */ }
     try {
       const snapshot=await (await fetch('issued.json')).json()
       if ([7,28].every(n=>data.teams.every(t=>{

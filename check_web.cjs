@@ -13,8 +13,32 @@ async function run() {
     page.on('pageerror',e => errors.push(e.message))
     page.on('requestfailed',r => errors.push(r.url()))
     page.on('response',r => { if (r.status() >= 400) errors.push(r.url()) })
+    const snapshot = page.waitForResponse('**/daily.json')
     await page.goto(url)
+    const daily = await (await snapshot).json()
     const find = selector=>page.locator(selector)
+    await find('#daily tbody').waitFor()
+    if (daily.paper.reason==='no_entitlement') {
+      assert.match(await find('#daily').innerText(),/30 missing quotes/)
+      assert.match(await find('#daily').innerText(),/0 fills/)
+      assert.match(await find('#daily').innerText(),/Net result unknown/)
+    }
+    for(const horizon of [28,7]) {
+      await find('[data-days="'+horizon+'"]').press('Enter')
+      const rows=await find('#daily tbody tr').evaluateAll(rows=>rows.map(tr=>
+        Array.from(tr.cells,td=>td.textContent)))
+      assert.equal(rows.length,30)
+      const ranked=[...daily.teams].sort((a,b)=>b[horizon].estimate-a[horizon].estimate)
+      rows.forEach(([name,games,change,range],index)=>{
+        const t=ranked[index], p=t[horizon]
+        assert(name.startsWith(t.code))
+        assert.equal(+games,p.games)
+        assert(Math.abs(parseFloat(change.replace('−','-').replace(',',''))-p.estimate)<0.051)
+        assert.deepEqual(range.split(' to ').map(v=>Number(v.replace('−','-').replace(',',''))),
+          [p.low,p.high].map(v=>Number(v.toFixed(0))))
+      })
+    }
+    await find('nav a[href="#outlook"]').click()
     await find('#teamName').waitFor()
     assert.equal(await find('[data-team]').count(),30)
     for (const horizon of [7,28]) {
@@ -82,10 +106,11 @@ async function run() {
     assert.equal(await find('#backtest .highlight').count(),1)
     for(const width of [320,390,768,1024,1440]){
       await page.setViewportSize({width,height:850})
-      for(const hash of ['#forward','#backtest','#outlook']){
+      for(const hash of ['#daily','#forward','#backtest','#outlook']){
         await find('nav a[href="'+hash+'"]').click()
         await find(hash).waitFor()
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+hash)
+        if(hash==='#daily') assert(await find('#daily .scroll').evaluate(el=>el.scrollWidth<=el.clientWidth))
       }
     }
     await page.setViewportSize({width:390,height:845})
@@ -99,6 +124,24 @@ async function run() {
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     await find('nav a[href="/#outlook"]').click()
     await find('#teamName').waitFor()
+    await find('nav a[href="#daily"]').click()
+    await find('#daily tbody').waitFor()
+    await page.clock.setFixedTime(new Date(daily.start+'T12:00:00Z'))
+    await page.reload()
+    await find('#daily tbody').waitFor()
+    assert(await find('#stale').isHidden())
+    // Before Eastern midnight the UTC calendar is already on the issue date.
+    await page.clock.setFixedTime(new Date(daily.start+'T03:00:00Z'))
+    await page.reload()
+    await find('#stale').waitFor()
+    const incomplete=structuredClone(daily)
+    delete incomplete.teams[0][28].high
+    await page.route('**/daily.json',r=>r.fulfill({json:incomplete}))
+    await page.reload()
+    await find('#daily a').first().waitFor()
+    assert.equal(await find('#daily tbody').count(),0)
+    await find('nav a[href="#outlook"]').click()
+    await find('#teamName').waitFor()
     assert.deepEqual(errors,[])
     const damaged=structuredClone(study)
     delete damaged.teams[1][7].low
@@ -106,7 +149,7 @@ async function run() {
     await page.reload()
     await find('#load a').first().waitFor()
     assert(await find('#desk').isHidden())
-    console.log('OK · 60 projections, filtering, panels, keyboard, prices, 5 widths, navigation, unavailable data')
+    console.log('OK · 60 daily and 60 archived projections, paper status, stale dates, filtering, panels, keyboard, prices, 5 widths, navigation, unavailable data')
   } finally { await browser.close() }
 }
 run().catch(error=>{console.error(error);process.exitCode=1})
