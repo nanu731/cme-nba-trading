@@ -21,12 +21,38 @@ Two serial months from October through May plus a June contract were specified f
 ## Three different prices and clocks
 
 1. **Executable price.** A buyer pays an available ask and a seller receives an available bid, subject to size and latency. Last trade and midpoint are descriptive. [CME's trading schedule](https://www.cmegroup.com/markets/trade-24-7) has Globex maintenance Monday–Friday 4–4:02 p.m. and Saturday 2–4 a.m. CT. Weekend and holiday trades can carry the next business day's trade date. Retain UTC timestamps, Chicago local time and exchange trade date separately.
-2. **Daily futures mark.** Two published procedures differ. [CME filing 26-464, Appendix G](https://www.cftc.gov/filings/ptc/ptc11302660243.pdf#page=20) specifies a 9:59–10 a.m. CT weighted trade price for each month. Its fallbacks use available quotes and, under specified conditions, the preceding month's change. The [CME operational page](https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/1962835973) gives 9:14–9:15 a.m. CT for the lead month, with midpoint and index-based alternatives. As of December 20 we could not establish which procedure governs each NBA observation. Do not reconstruct these marks, infer liquidity from them, or use either as a fill.
-3. **Final cash settlement.** Rules 2503 and 2603 use the official index close at the scheduled fixing above. If unpublished that date, determination moves to the next day the index is published. Record the actual release and final settlement separately from scheduled termination. The price can be negative. Use point changes because percentage returns break down near zero.
+2. **Daily futures mark.** CME filed **09:59–10:00 CT** as the normal NBA settlement window for the December 15 launch. Its FAQ still links to a different procedure. The [evidence below](#daily-settlement-evidence) establishes the filed terms. The method actually used for any given mark remains unverified.
+3. **Final cash settlement.** At expiry, [Rule 2503.A](https://www.cmegroup.com/rulebook/CME/I/25.pdf#page=2) and [Rule 2603.A](https://www.cmegroup.com/rulebook/CME/I/26.pdf#page=2) use the **09:00 CT official index close** on the scheduled fixing date above. If unpublished that date, determination moves to the next day the index is published. Record the actual release and final settlement separately from scheduled termination. The price can be negative. Use point changes because percentage returns break down near zero.
 
-[FutureSports publishes every calendar day](https://futuresports.com/docs/fspi-index-calculation-and-publication-schedule.pdf#page=2), including holidays. A Monday game marked official before Tuesday's 9 a.m. cutoff can enter Tuesday's fixing even if it runs past midnight. A game still unofficial at the cutoff misses it. Similarly, inspect games between month-end and the next trading day. Never truncate at month-end automatically. See [scoring, corrections and the earlier milestone cutoff](MECHANICS.md).
+[FutureSports publishes the prior calendar day's close at 09:00 CT](https://futuresports.com/docs/fspi-index-calculation-and-publication-schedule.pdf#page=2) every day, including weekends and holidays. Only a contract due to expire uses that release for its scheduled final fixing. A Monday game completed and marked official strictly before Tuesday's cutoff can enter Tuesday's fixing even if it runs past midnight. A game still unofficial at the cutoff misses it. Similarly, inspect games between month-end and the next trading day. Never truncate at month-end automatically. See [scoring, corrections and the earlier milestone cutoff](MECHANICS.md).
 
 **Version check.** [Guide v1.01, Appendix C](https://futuresports.com/docs/fspi-nba-team-index-methodology-guide.pdf#page=21) describes an amended table at launch and recalculated prelaunch history. [Filing 26-635](https://www.cftc.gov/filings/orgrules/rules12152670557.pdf) specifies December 31, 2026 for a methodology amendment. Its public appendix is redacted. Reconcile these dates with [administrator notices](https://futuresports.com/governance/announcements) before certifying later settlements. The filing alone does not establish a second set of weights.
+
+## Daily settlement evidence
+
+**December 20, 2026 follow-up.** Each CFTC product record below shows “Certified” on November 30. Each links to a copy of CME's self-certification 26-464. [Page 6](https://www.cftc.gov/filings/ptc/ptc11302660247.pdf#page=6) identifies Appendix G as the daily procedure. We compared the text on PDF page 20 across all seven records. It was identical.
+
+| NBA contract | CFTC product record | Filed procedure |
+| --- | --- | --- |
+| Standard monthly | [68782](https://www.cftc.gov/IndustryOversight/IndustryFilings/TradingOrganizationProducts/68782) | [Appendix G](https://www.cftc.gov/filings/ptc/ptc11302660247.pdf#page=20) |
+| Micro monthly | [68783](https://www.cftc.gov/IndustryOversight/IndustryFilings/TradingOrganizationProducts/68783) | [Appendix G](https://www.cftc.gov/filings/ptc/ptc11302660248.pdf#page=20) |
+| Micro week 1 | [68776](https://www.cftc.gov/IndustryOversight/IndustryFilings/TradingOrganizationProducts/68776) | [Appendix G](https://www.cftc.gov/filings/ptc/ptc11302660203.pdf#page=20) |
+| Micro week 2 | [68775](https://www.cftc.gov/IndustryOversight/IndustryFilings/TradingOrganizationProducts/68775) | [Appendix G](https://www.cftc.gov/filings/ptc/ptc11302660201.pdf#page=20) |
+| Micro week 3 | [68780](https://www.cftc.gov/IndustryOversight/IndustryFilings/TradingOrganizationProducts/68780) | [Appendix G](https://www.cftc.gov/filings/ptc/ptc11302660245.pdf#page=20) |
+| Micro week 4 | [68774](https://www.cftc.gov/IndustryOversight/IndustryFilings/TradingOrganizationProducts/68774) | [Appendix G](https://www.cftc.gov/filings/ptc/ptc11302660202.pdf#page=20) |
+| Micro week 5 | [68781](https://www.cftc.gov/IndustryOversight/IndustryFilings/TradingOrganizationProducts/68781) | [Appendix G](https://www.cftc.gov/filings/ptc/ptc11302660243.pdf#page=20) |
+
+Appendix G sets three tiers for normal daily settlement.
+
+1. For each contract month, round the volume-weighted average price of all Globex trades from 09:59:00 to 10:00:00 CT to the nearest tradable tick.
+2. With no trades in that minute, use the last trade or prior daily settlement to choose between the Globex bid and ask during the window.
+3. With neither trades nor quotes for the entire trading day, add the preceding contract month's net change to the contract's own prior settlement.
+
+**Conflicting guidance.** [CME's FAQ](https://www.cmegroup.com/articles/faqs/faq-cme-fspi-sports-index-futures-and-methodology.html) covers the NBA. Question 22 still links to the [October 23, 2026 procedure](https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/1962835973). For the lead month, the contract expected to be most active, it uses the 09:14–09:15 CT Globex volume-weighted average rounded to the nearest tick. With no trades it uses the bid/ask midpoint, then the FSPI index checked against Globex if two sides are unavailable. For back months it checks the index against Globex and adjusts to the bid or offer. It gives no NBA effective date.
+
+**Limits on reconstruction.** [CME Rule 813](https://www.cmegroup.com/rulebook/CME/I/8/8.pdf#page=18) sets daily marks each business day. Paragraph 7 requires a common settlement for equivalent standard and Micro maturities. Appendix G does not specify how the two order books contribute, which preceding month applies to a weekly contract or how to handle an empty window after earlier activity. Staff may set an alternative price if calculation fails or anomalous activity distorts the result.
+
+Until CME confirms the procedure by product and date, keep the method unresolved. Use only permitted official marks for historical settlement, never as fills or proof of liquidity. See the [review of later filings](RESEARCH.md#source-conflict-and-corrections).
 
 ## What could move a price?
 
