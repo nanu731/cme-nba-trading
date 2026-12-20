@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { forecast } from '../../worker/cloud_model.mjs'
+import { lineups } from '../../worker/cloud_data.mjs'
 
 const games=JSON.parse(gunzipSync(readFileSync(new URL('../../data/basketball.json.gz',import.meta.url))))
   .filter(g=>g.season===2026)
@@ -57,4 +58,33 @@ test('reject incomplete schedules, malformed games and future leakage',()=>{
   }
   assert.throws(()=>run([rows[1],...rows.slice(1)]))
   assert.throws(()=>run([...rows.slice(0,-1),{...rows.at(-1),h:rows[0].h}]))
+})
+
+test('lineups use pregame Eastern snapshots and only confirmed absences',async()=>{
+  const day='2026-12-20',now=Date.parse(day+'T15:05Z')
+  const schedule=[{home:'CLE',away:'UTA',tip:now+3600000}]
+  const team=(teamAbbreviation,teamId,lineupStatus)=>({teamAbbreviation,teamId,
+    players:['PG','SG','SF','PF','C',''].map((position,i)=>({
+      position,teamId,personId:teamId*10+i,lineupStatus,timestamp:day+'T10:05:00',
+      rosterStatus:position?'Active':'Inactive'
+    }))})
+  const game={gameStatus:1,homeTeam:team('CLE',1,'Expected'),awayTeam:team('UTA',2,'Confirmed')}
+  const read=(games,time=now)=>lineups(day,schedule,()=>time,async url=>{
+    assert.ok(url.endsWith('00_daily_lineups_20261220.json'))
+    return JSON.stringify({games})
+  })
+  assert.deepEqual(await read([game]),{at:new Date(now).toISOString(),ok:true,teams:{
+    CLE:{starters:[10,11,12,13,14],inactive:[],confirmed:false},
+    UTA:{starters:[20,21,22,23,24],inactive:[25],confirmed:true}
+  }})
+  for(const games of [[game,game],[{...game,gameStatus:2}],
+    [{...game,awayTeam:team('ATL',2,'Confirmed')}]])assert.deepEqual((await read(games)).teams,{})
+  assert.deepEqual((await read([game],schedule[0].tip)).teams,{})
+  for(const patch of [{timestamp:day+'T10:05:01'},{timestamp:'2026-12-19T10:05:00'},
+    {lineupStatus:'Expected'},{teamId:3},{personId:21},{position:''},{rosterStatus:'Inactive'}]){
+    const bad=structuredClone(game)
+    Object.assign(bad.awayTeam.players[0],patch)
+    assert.deepEqual(Object.keys((await read([bad])).teams),['CLE'])
+  }
+  assert.equal((await lineups(day,schedule,()=>now,async()=>'<error>')).ok,false)
 })

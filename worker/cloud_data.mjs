@@ -80,7 +80,7 @@ async function read(url){
 export async function collect(start,load=read){
   const [schedule,boxes]=await Promise.all(['espn_nba_schedules/nba_schedule_2027.csv',
     'espn_nba_team_boxscores/team_box_2027.csv'].map(async path=>csv(await load(base+path))))
-  const ids=new Set(),appearances=new Set(),season=[],bridged=[]
+  const ids=new Set(),appearances=new Set(),season=[],bridged=[],slate=[]
   const pairs=Map.groupBy(boxes,b=>b.game_id)
   let cup,tip=Infinity
   for(const row of schedule){
@@ -95,6 +95,7 @@ export async function collect(start,load=read){
     if(date===start){
       check(row.status_type_name==='STATUS_SCHEDULED','early tip')
       tip=Math.min(tip,ms)
+      slate.push({home:game.home,away:game.away,tip:ms})
     }
     if(date<start){
       let pair=pairs.get(id)??[]
@@ -118,7 +119,56 @@ export async function collect(start,load=read){
   }
   check(cup && season.length===1230 && teams.every(t=>season.filter(g=>g.home===t||g.away===t).length===82),'coverage')
   season.sort((a,b)=>a.date.localeCompare(b.date)||a.home.localeCompare(b.home))
-  return {season,cup,bridged,tip}
+  return {season,cup,bridged,tip,slate}
+}
+
+// NBA's offset-free player timestamps are Eastern wall times.
+const easternClock=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',
+  year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'})
+function lineup(team,start,cutoff){
+  const players=team.players
+  if(!Array.isArray(players) || !players.length || !Number.isSafeInteger(team.teamId))return
+  const status=players[0].lineupStatus
+  const confirmed=status==='Confirmed'
+  if(!confirmed && status!=='Expected')return
+  const starters=[],inactive=[],ids=new Set()
+  for(const p of players){
+    if(!Number.isSafeInteger(p.personId) || p.personId<=0 || ids.has(p.personId) ||
+       p.teamId!==team.teamId || p.lineupStatus!==status ||
+       !['Active','Inactive'].includes(p.rosterStatus) ||
+       !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(p.timestamp) ||
+       p.timestamp.slice(0,10)!==start || p.timestamp>cutoff)return
+    ids.add(p.personId)
+    if(p.position){
+      if(p.rosterStatus!=='Active' || !['PG','SG','SF','PF','C','G','F'].includes(p.position))return
+      starters.push(p.personId)
+    }else if(confirmed && p.rosterStatus==='Inactive')inactive.push(p.personId)
+  }
+  if(starters.length===5)return {starters,inactive,confirmed}
+}
+
+export async function lineups(start,slate,clock=Date.now,load=read){
+  const url='https://stats.nba.com/js/data/leaders/00_daily_lineups_'+start.replaceAll('-','')+'.json'
+  try{
+    const games=slate.length ? JSON.parse(await load(url)).games : []
+    const now=clock(),cutoff=easternClock.format(now).replace(' ','T')
+    check(Array.isArray(games) && dateET(now)===start,'lineup date')
+    const result={}
+    for(const {home,away,tip} of slate){
+      if(!(now<tip) || dateET(tip)!==start)continue
+      const matches=games.filter(g=>g.homeTeam?.teamAbbreviation===home && g.awayTeam?.teamAbbreviation===away)
+      if(matches.length!==1 || matches[0].gameStatus!==1)continue
+      for(const team of [matches[0].homeTeam,matches[0].awayTeam]){
+        const row=lineup(team,start,cutoff)
+        if(row)result[team.teamAbbreviation]=row
+      }
+    }
+    const ids=Object.values(result).flatMap(t=>t.starters.concat(t.inactive))
+    check(new Set(ids).size===ids.length,'duplicate lineup player')
+    return {at:new Date(now).toISOString(),ok:true,teams:result}
+  }catch{
+    return {at:new Date(clock()).toISOString(),ok:false,teams:{}}
+  }
 }
 
 export function points(a,b,cup=false){
