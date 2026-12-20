@@ -144,13 +144,24 @@ class DailyTest(unittest.TestCase):
     def test_agent_records_are_under_the_journal_private_root(self):
         from install_daily import configuration
         from pathlib import Path
+        from unittest.mock import patch
         root=Path("/tmp/Courtline")
-        settings=configuration(root)
+        with patch("install_daily.shutil.which", side_effect=lambda name: f"/usr/local/bin/{name}"):
+            settings=configuration(root)
         args=settings["ProgramArguments"]
         self.assertEqual(Path(args[args.index("--records")+1]).parent,root/"private")
         self.assertIn("--cloudflare-mcp",args)
+        self.assertEqual(args[args.index("--cloudflare-mcp")+1],"/usr/local/bin/codex")
         self.assertEqual(settings["StartCalendarInterval"],[{"Hour":10,"Minute":15},{"Hour":11,"Minute":15},
                          {"Month":1,"Day":17,"Hour":10,"Minute":5}])
+
+    def test_optional_mac_installer_names_missing_program(self):
+        from install_daily import configuration
+        from pathlib import Path
+        from unittest.mock import patch
+        with patch("install_daily.shutil.which",return_value=None):
+            with self.assertRaisesRegex(FileNotFoundError,"node"):
+                configuration(Path("/tmp/Courtline"))
 
 
 class DailyOutcomeTest(unittest.TestCase):

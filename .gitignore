@@ -224,5 +224,10 @@ __marimo__/
 
 # Keep local research data, deployment state and paper records off the public site.
 .wrangler/
+.dev.vars
+.dev.vars.*
+.env.*
+!.env.example
+!.dev.vars.example
 private/
 node_modules/

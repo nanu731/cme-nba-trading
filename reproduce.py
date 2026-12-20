@@ -8,12 +8,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from compare_windows import compare
+from cloud_model_seed import render as render_cloud_seed
 
 
 ROOT = Path(__file__).resolve().parent
 
 
 def verify():
+    if render_cloud_seed().encode() != (ROOT / "cloud_seed.mjs").read_bytes():
+        raise ValueError("Cloud model seed differs from the frozen inputs. Check the numerical runtime.")
     if [r for r in compare() if r["split"] == "test"] != json.loads(
             (ROOT/"web/comparisons.json").read_bytes()):
         raise ValueError("Benchmark comparison differs from archived forecasts")
@@ -34,7 +37,7 @@ def verify():
             if (folder / artifact).read_bytes() != (ROOT / artifact).read_bytes():
                 raise ValueError(f"Byte difference in {artifact}. Check inputs and numerical runtime.")
         subprocess.run([sys.executable, ROOT / "forward.py", "verify"], cwd=folder, check=True)
-    print("Reproduced the team report, historical windows and both public snapshots byte for byte")
+    print("Reproduced the cloud seed, team report, historical windows and both public snapshots byte for byte")
 
 
 if __name__ == "__main__":

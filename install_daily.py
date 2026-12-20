@@ -19,13 +19,19 @@ PROGRAM = ("daily.py","run_daily.py","forecast.py","ingest.py","study.py","forwa
 
 
 def configuration(app):
-    node = Path(shutil.which("node")).parent
-    r = Path(shutil.which("Rscript")).parent
+    def executable(name):
+        path = shutil.which(name)
+        if not path:
+            raise FileNotFoundError(f"The optional Mac scheduler requires {name} on PATH")
+        return Path(path)
+
+    node = executable("node").parent
+    r = executable("Rscript").parent
     return {
         "Label": LABEL,
         "ProgramArguments":[sys.executable, "-B", str(app/"run_daily.py"),
                             "--records", str(app/"private/records"),
-                            "--cloudflare-mcp", str(Path(shutil.which("codex")))],
+                            "--cloudflare-mcp", str(executable("codex"))],
         "WorkingDirectory":str(app),
         "EnvironmentVariables":{"PATH":f"{node}:{r}:/usr/bin:/bin:/usr/sbin:/sbin",
                                 "WRANGLER_SEND_METRICS":"false"},
