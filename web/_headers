@@ -15,3 +15,5 @@
   Cache-Control: no-cache
 /rotation-forward.json
   Cache-Control: no-cache
+/depth.json
+  Cache-Control: no-cache

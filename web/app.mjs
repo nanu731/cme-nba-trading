@@ -33,7 +33,7 @@ const paper = $('#scenario')
 const form = $('#quote')
 const search = $('.search input')
 let data, issued, daily, comparisons, team, sort = 'estimate', direction = -1, panel = 'games'
-let rotation, playerIssue, forwardScores
+let rotation, depth, playerIssue, forwardScores
 let days = new URLSearchParams(location.search).get('forecast')==='28'?28:7
 let lastScenario
 let compareDaily=false
@@ -205,6 +205,51 @@ function robustness(report) {
     'We tried this after the original test. The range only describes what happened that season.</p></div>'+sensitivity
 }
 
+function depthPanel(report) {
+  const r=depth?.[days], m=r?.models, minutes=r?.minutes
+  const labels={Rotation:'Original Rotation',Depth:'Depth',Roster:'Roster change only',
+    NoMoves:'Without roster updates',NoHealth:'Without reports',Blend:'Selected mix'}
+  const validRows=(rows,n)=>Array.isArray(rows)&&rows.length===n&&rows.every(p=>
+    [p?.Depth,p?.Rotation,p?.Paired,p?.minutes?.missOld,p?.minutes?.missNew,day(p?.start),day(p?.end)].every(Number.isFinite))
+  if(r?.n!==report.n || r.blocks!==report.blocks || !validRows(r.phases,3)||!validRows(r.periods,6)||
+    !Object.keys(labels).every(k=>[m?.[k]?.validation,m?.[k]?.rmse,m?.[k]?.mae].every(Number.isFinite))||
+    ![minutes?.missOld,minutes?.missNew,minutes?.overOld,minutes?.overNew,r.depthWeight,r.wins,
+      r.trade?.n,r.trade?.Depth,r.trade?.Rotation].every(Number.isFinite))
+    return '<div class="paper wide"><div><h2>Roster test unavailable</h2><p>The earlier comparisons are below.</p></div></div>'
+  const gains=r.periods.map(p=>p.Rotation-p.Depth)
+  const scale=Math.max(...gains.map(Math.abs),1)
+  const gain=m.Rotation.rmse-m.Depth.rmse
+  const chart=r.periods.map((p,i)=>{
+    const width=100*Math.abs(gains[i])/scale
+    return '<tr><td>'+label(day(p.start))+'</td><td><svg width="100%" height="16" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true">'+
+      '<rect x="'+(gains[i]>=0?100:100-width)+'" y="2" width="'+width+'" height="12" rx="2" fill="'+(gains[i]>=0?'var(--blue)':'#a75126')+'"/>'+
+      '<path d="M100 0V16" stroke="#707e96"/></svg></td><td>'+signed(gains[i],2)+'</td></tr>'
+  }).join('')
+  return '<div class="paper" id="depth"><div><h2>Who gets the minutes?</h2>'+
+    '<p>Depth updates Rotation with opening rosters, trades and signings. It uses past lineups and injury reports to estimate who plays and how many minutes they get.</p>'+
+    '<p><strong>Misplaced minutes went from '+number(minutes.missOld)+' to '+number(minutes.missNew)+' per team per game.</strong> If we gave one player 10 minutes that a teammate actually played, that counts as 10 misplaced minutes.</p>'+
+    '<p>Compared with Rotation in 2025–26, '+days+'-day forecast error '+(gain>0?'fell by ':gain<0?'rose by ':'changed by ')+
+    pct(Math.abs(gain)/m.Rotation.rmse)+'. Lower RMSE means smaller misses in index points.</p></div>'+
+    '<div class="scroll" id="depthModels">'+table(['Model','Validation RMSE','Test RMSE','Test MAE'],
+      Object.entries(labels).map(([k,title])=>[title,number(m[k].validation,2),number(m[k].rmse,2),number(m[k].mae,2)]))+'</div>'+
+    '<details><summary>How did we compare these forecasts?</summary>'+
+    '<p>The roster row keeps Rotation’s minutes rule and carries roles to a new club. The next two rows retrain Depth while leaving out one source. The 2024–25 season picked '+(r.depthWeight===1?'Depth alone':pct(r.depthWeight)+' Depth and '+pct(1-r.depthWeight)+' Rotation')+'.</p>'+
+    '<p>Minutes assigned to players who never appeared went from '+number(minutes.overOld)+' to '+number(minutes.overNew)+'. We already knew the test season when we built Depth. The scanner still uses Paired.</p></details></div>'+
+    '<div class="paper" id="depthCheck"><div><h2>Did it work all season?</h2>'+
+    '<p>Depth beat Rotation in '+r.wins+' of '+r.blocks+' forecast periods. Each bar covers four weeks. Right means Depth missed by fewer points. Left means Rotation did better.</p>'+
+    '<table aria-label="Reduction in RMSE versus Rotation in each 28-day span"><thead><tr><th>Start</th><th>Change</th><th>Points saved</th></tr></thead><tbody>'+chart+'</tbody></table>'+
+    '<p>Depth had lower error than both Rotation and Paired in <strong>'+r.phases.filter(p=>p.Depth<Math.min(p.Rotation,p.Paired)).length+
+    ' of 3</strong> eight-week stretches. Trading returns remain unknown.</p></div>'+
+    '<details><summary>When did the minutes improve?</summary>'+
+    '<p>Depth misplaced fewer minutes in '+r.periods.filter(p=>p.minutes.missNew<p.minutes.missOld).length+
+    ' of 6 stretches. The biggest improvement came in the opening four weeks. <a href="/research.html#depthStudy">Read about the test</a>.</p>'+
+    table(['Start','Rotation','Depth'],r.periods.map(p=>[label(day(p.start)),number(p.minutes.missOld,2),number(p.minutes.missNew,2)]))+'</details>'+
+    '<details><summary>Index errors by phase and after trades</summary>'+table(['Phase','Paired','Rotation','Depth'],
+      r.phases.map((p,i)=>[['Early','Middle','Late'][i],number(p.Paired,2),number(p.Rotation,2),number(p.Depth,2)]))+
+    '<p>In '+r.trade.n+' team forecasts, the team had traded a player in or out in the previous 28 days. RMSE was '+
+    number(r.trade.Rotation,2)+' for Rotation and '+number(r.trade.Depth,2)+' for Depth. Most of these forecasts came just after the trade deadline.</p></details></div>'
+}
+
 function rotationPanel(report) {
   const r=rotation?.[days], s=r?.sensitivity, m=r?.models
   const labels={Paired:'Paired',Adjusted:'Adjusted',Rotation:'Rotation',
@@ -239,7 +284,7 @@ function rotationPanel(report) {
 function backtest() {
   const r=data.reports[days]
   const selected=r.models.find(m=>m.name===r.selected),flat=r.models.find(m=>m.name==='Flat')
-  $('#backtest').innerHTML=rotationPanel(r)+'<div class="paper" id="originalModels"><div><h2>Original forecast errors in points</h2>'+
+  $('#backtest').innerHTML=depthPanel(r)+rotationPanel(r)+'<div class="paper" id="originalModels"><div><h2>Original forecast errors in points</h2>'+
     '<p>Selected by lowest 2024–25 validation error. The 2025–26 test covers '+r.n+' team forecasts in '+r.blocks+' complete '+days+'-day blocks.</p></div>'+
     '<div class="scroll" tabindex="0" role="region" aria-label="Model comparison, scroll horizontally for all columns">'+
     table(['Model','Validation RMSE','Test RMSE','Test MAE','Bias'],r.models.map(m=>[m.name,number(m.validation,2),number(m.rmse,2),number(m.mae,2),signed(m.bias,2)]))+
@@ -668,10 +713,11 @@ async function snapshot(name){
 async function load(){
   try {
     loadStatus()
-    const [study,rows,issue,forward,history,players]=await Promise.all(
-      ['study.json','comparisons.json','daily.json','issued.json','rotation.json','rotation-forward.json'].map(snapshot))
+    const [study,rows,issue,forward,history,players,rosters]=await Promise.all(
+      ['study.json','comparisons.json','daily.json','issued.json','rotation.json','rotation-forward.json','depth.json'].map(snapshot))
     data=study
     rotation=history
+    depth=rosters
     if (Array.isArray(rows) && rows.every(r=>r && typeof r==='object')) comparisons=rows
     try {
       if(completeDaily(issue)) daily=issue

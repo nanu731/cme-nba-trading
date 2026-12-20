@@ -138,8 +138,13 @@ figcaption span:last-child:before {height:9px;width:8px;border-block:2px solid #
 #backtest .paper>div {padding:24px}
 #backtest p {line-height:1.55;font-size:15px;margin-top:10px;color:var(--muted)}
 #backtest .highlight {background:var(--tint);font-weight:600}
-#backtest :is(#rotationModels,#rotationTeams) table {min-width:0}
-#backtest #rotationModels {padding:0}
+#backtest :is(#rotationModels,#rotationTeams,#depthModels) table {min-width:0}
+#backtest :is(#rotationModels,#depthModels) {padding:0}
+#depthCheck table {margin-top:15px;table-layout:fixed}
+#depthCheck th,#depthCheck td {padding:8px 3px;font-size:13px}
+#depthCheck>div tr>:nth-child(2) {width:46%;text-align:center}
+#depthCheck svg {display:block}
+#depthModels tbody tr:nth-child(2) {background:var(--tint);font-weight:600}
 #rotationModels tbody tr:nth-child(3) {background:var(--tint);font-weight:600}
 #backtest #rotationTeams .scroll {max-height:420px}
 #backtest #rotationTeams td {padding-block:8px}
@@ -230,9 +235,10 @@ form button {grid-column:1/-1}
   .search {max-width:53%}
 }
 @media(max-width:540px){
-  #rotationModels :is(td,th) {font-size:12px;padding-inline:6px}
-  #rotationModels :is(td,th):first-child {padding-left:15px}
-  #rotationModels :is(td,th):last-child {padding-right:15px}
+  :is(#rotationModels,#depthModels) :is(td,th) {font-size:12px;padding-inline:6px}
+  :is(#rotationModels,#depthModels) :is(td,th):first-child {padding-left:15px}
+  :is(#rotationModels,#depthModels) :is(td,th):last-child {padding-right:15px}
+  #depthCheck th,#depthCheck td {font-size:12px}
 }
 .wide {grid-column:1/-1}
 #result {overflow-wrap:anywhere}
