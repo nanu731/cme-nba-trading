@@ -68,6 +68,7 @@ function definitions(rows) {
   const records = index(rows, ['updatedAt', 'receivedAt', 'activationAt', 'contractMonth'], 'lastTradeAt')
   const ends = new Map()
   const weekly = new Set()
+  const productMonths = new Set()
   const ordered = [...records.values()].sort((a, b) => time(a.activationAt) - time(b.activationAt))
   for (const d of ordered) {
     const start = time(d.activationAt)
@@ -78,6 +79,9 @@ function definitions(rows) {
 
     const month = d.contractMonth
     check(typeof month === 'string' && /^\d{4}(0[1-6]|1[012])$/.test(month), 'Invalid contract month')
+    const productMonth = d.product + '/' + month
+    check(!productMonths.has(productMonth), 'Duplicate product and contract month')
+    productMonths.add(productMonth)
     const next = Date.UTC(+month.slice(0, 4), +month.slice(4), 1)
     const firstWeek = end >= next && end < next + 7 * 86_400_000
     if (/\dB$/.test(d.product)) {

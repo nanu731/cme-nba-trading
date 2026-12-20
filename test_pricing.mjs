@@ -169,6 +169,24 @@ test('rejects overlapping security IDs and weekly aliases at the same fixing', (
   assert.throws(() => pair({ product: 'BOS5B', securityId: '456' }), /weekly/)
 })
 
+for (const [product, first, second] of [
+  ['BOSBM', '2027-01-04', '2027-01-05'],
+  ['BOS4B', '2026-12-22', '2026-12-29'],
+]) {
+  test('rejects conflicting expiries for ' + product + ' in one contract month', () => {
+    const pair = [first, second].map((date, i) => ({
+      product, securityId: String(123 + i), expiry: date + 'T15:00:00Z',
+    }))
+    assert.throws(() => replay(
+      pair.map(row => ({ ...forecast, ...row })),
+      pair.map(row => ({ ...quote, ...row })),
+      pair.map(row => ({ ...settlement, ...row, publishedAt: row.expiry })),
+      pair.map(({ securityId, expiry }) => ({ ...instrument, product, securityId, lastTradeAt: expiry })),
+      now,
+    ), /Duplicate product and contract month/)
+  })
+}
+
 test('later ID reuse is possible only after the previous trading interval ends', () => {
   const other = { team: 'CHI', product: 'CHI5B' }
   const nextWeek = { ...other, expiry: '2026-12-29T15:00:00Z' }
