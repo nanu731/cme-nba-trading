@@ -222,6 +222,10 @@ def public_snapshot(issued, report):
     view["teams"] = [{"code":t["code"], **{
         n:{k:t[n][k] for k in ["estimate","low","high","games"]}
         for n in ("7","28")}} for t in issued["teams"]]
+    for public, original in zip(view["teams"],issued["teams"]):
+        public["28"]["fixtures"] = [
+            {k:f[k] for k in ("date","opp","venue","change")}
+            for f in original["28"].get("fixtures",[])]
     view["paper"] = {k:report[k] for k in ["skipped","decisions","scored"]}
     view["paper"]["reason"] = ("no_entitlement" if report["reasons"].get("no_entitlement")==30
                               else "private_inputs")

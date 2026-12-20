@@ -32,3 +32,40 @@ export function price({ fair, bid, ask, fee, slip, size }) {
     sellAbove: sell / perPoint,
   }
 }
+
+// An Eastern game date is included only before the date of the 09:00 CT fixing.
+// This is a schedule scenario. Official completion times are not known in advance.
+export function calendar(issue, near, far) {
+  const date = s => /^\d{4}-\d\d-\d\d$/.test(s) && new Date(s).toISOString().slice(0,10)===s
+  const limit = Date.parse(issue.start) + 28*86400000
+  if (![issue.start, issue.lastRegularGame, near, far].every(date) ||
+      near<=issue.start || far<=near || Date.parse(far)>limit || far>issue.lastRegularGame) {
+    throw new RangeError('Choose two successive dates within the regular-season forecast')
+  }
+  const sum = rows => rows.reduce((total,f)=>total+f.change,0)
+  const codes = new Set(issue.teams.map(t=>t.code))
+  if (codes.size!==30 || issue.teams.length!==30) throw new Error('Incomplete team list')
+  return issue.teams.map(t=>{
+    const { fixtures, games, estimate }=t['28']
+    if (!Array.isArray(fixtures) || fixtures.length!==games || fixtures.some((f,i)=>
+      !date(f.date) || f.date<issue.start || f.date>issue.lastRegularGame || Date.parse(f.date)>=limit ||
+      (i>0 && f.date<=fixtures[i-1].date) || !Number.isFinite(f.change) ||
+      !codes.has(f.opp) || f.opp===t.code || ![-1,0,1].includes(f.venue)) ||
+      !Number.isFinite(estimate) || Math.abs(sum(fixtures)-estimate)>1e-6) {
+      throw new RangeError('Schedule does not match the daily issue')
+    }
+    const early = fixtures.filter(f=>f.date<near)
+    const later = fixtures.filter(f=>f.date>=near && f.date<far)
+    return { code:t.code, early, later, first:sum(early), last:sum(early)+sum(later), extra:sum(later) }
+  })
+}
+
+// One equal-size pair held to the two respective fixings. Fees cover both legs.
+export function spreadPrice({nearBid,nearAsk,farBid,farAsk,fair,fee,slip,size}) {
+  if (![nearBid,nearAsk,farBid,farAsk].every(Number.isSafeInteger) ||
+      nearBid>=nearAsk || farBid>=farAsk || !(fee>0)) {
+    throw new RangeError('Use whole points, bid below ask on both legs and positive combined fees')
+  }
+  const bid = farBid-nearAsk, ask = farAsk-nearBid
+  return { bid, ask, ...price({fair,bid,ask,fee,slip,size}) }
+}

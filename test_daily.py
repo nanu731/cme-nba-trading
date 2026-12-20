@@ -81,10 +81,14 @@ class DailyTest(unittest.TestCase):
         output=json.loads(Path("web/daily.json").read_bytes())
         issued=dict(output,private="secret")
         issued["teams"][0]["28"]["contracts"]=["secret"]
+        issued["teams"][0]["28"]["fixtures"]=[dict(date="2026-12-21",opp="BOS",venue=-1,
+                                                   change=12.5,raw="secret")]
         report=dict(skipped=30,reasons={"no_entitlement":30},scored=0,decisions=0,netUSD=None,quotes="secret")
         result=public_snapshot(issued,report)
         self.assertNotIn("secret",json.dumps(result))
         self.assertNotIn("netUSD",result["paper"])
+        self.assertEqual(result["teams"][0]["28"]["fixtures"],
+                         [dict(date="2026-12-21",opp="BOS",venue=-1,change=12.5)])
         self.assertEqual(result["paper"]["reason"],"no_entitlement")
 
     def test_paper_is_repeatable_without_entitlement(self):
