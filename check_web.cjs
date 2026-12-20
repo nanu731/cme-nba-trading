@@ -11,12 +11,20 @@ async function run() {
     page.setDefaultTimeout(3500)
     const errors = []
     page.on('pageerror',e => errors.push(e.message))
-    page.on('requestfailed',r => errors.push(r.url()))
+    let faviconAborts=0
+    page.on('requestfailed',r => {
+      // Chrome requests the favicon again on hash changes and can cancel it on
+      // the next navigation. Check the actual logo image on both pages below.
+      if (r.resourceType()==='other' && new URL(r.url()).pathname==='/mark.svg' &&
+          r.failure()?.errorText==='net::ERR_ABORTED') faviconAborts++
+      else errors.push([r.url(),r.resourceType(),r.failure()?.errorText])
+    })
     page.on('response',r => { if (r.status() >= 400) errors.push(r.url()) })
     const snapshot = page.waitForResponse('**/daily.json')
     await page.goto(url)
     const daily = await (await snapshot).json()
     const find = selector=>page.locator(selector)
+    await find('.logo img').evaluate(img=>img.decode())
     await find('#daily tbody').waitFor()
     if (daily.paper.reason==='no_entitlement') {
       assert.match(await find('#daily').innerText(),/30 missing quotes/)
@@ -170,6 +178,7 @@ async function run() {
     await find('#board').waitFor()
     await find('nav a[href="/research.html"]').click()
     await find('details').first().waitFor()
+    await find('.logo img').evaluate(img=>img.decode())
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
     await find('nav a[href="/#outlook"]').click()
     await find('#teamName').waitFor()
@@ -198,6 +207,7 @@ async function run() {
     await page.reload()
     await find('#load a').first().waitFor()
     assert(await find('#desk').isHidden())
+    if (faviconAborts) console.log('Chrome canceled favicon reloads during navigation',faviconAborts)
     console.log('OK · 60 daily and 60 archived projections, benchmarks, influence, calendar, spread costs, paper status, stale dates, filtering, panels, keyboard, prices, 5 widths, navigation, unavailable data')
   } finally { await browser.close() }
 }
