@@ -6,8 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Compare all 30 NBA teams’ projected contributions to futures benchmarks and check the historical forecast errors. Research only.">
   <title>Courtline · NBA futures research</title>
+  <link rel="preconnect" href="https://a.espncdn.com">
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="trend.css">
+  <script type="module" src="trend.mjs"></script>
   <script type="module" src="app.mjs"></script>
 </head>
 <body>
@@ -82,6 +85,38 @@
       </div>
       <section id="backtest" hidden></section>
       <section id="forward" class="paper" hidden></section>
+      <section id="trend" class="paper" aria-label="Reconstructed team index">
+        <p id="trendStatus" class="note" role="status">Loading team history…</p>
+        <div id="trendBoard" hidden>
+          <div class="trendTeam">
+            <div class="trendIdentity">
+              <img class="teamLogo" id="trendLogo" width="44" height="44" alt="" referrerpolicy="no-referrer" fetchpriority="high">
+              <select id="trendTeam" name="team" autocomplete="off" aria-label="Team to chart"></select>
+            </div>
+            <p class="note" id="trendAsOf"></p>
+            <div id="trendSummary" aria-live="polite" aria-atomic="true"></div>
+            <p class="note" id="trendBounds"></p>
+          </div>
+          <div id="trendForecast" aria-live="polite"></div>
+          <div class="trendVisual">
+            <div class="trendControls">
+              <div role="group" aria-label="History window">
+                <span class="note" aria-hidden="true">History</span>
+                <button data-period="7" aria-label="7 days of history">7D</button>
+                <button data-period="28" aria-label="28 days of history">28D</button>
+                <button data-period="season">Season</button>
+              </div>
+              <select id="trendPeer" name="peer" autocomplete="off" aria-label="Compare with another team">
+                <option value="">+ Compare</option>
+              </select>
+            </div>
+            <div id="trendReadout"></div>
+            <div id="trendPlot" role="slider" aria-label="Explore daily estimates by date"
+              aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" tabindex="0" aria-describedby="trendReadout trendHelp"></div>
+            <p class="note" id="trendHelp">Select a date or use the arrow keys.</p>
+          </div>
+        </div>
+      </section>
       <section id="daily" aria-label="Daily forecasts" hidden></section>
       <section id="checks" aria-label="Daily FSPI index checks" hidden>
         <p class="paper ahead" id="checkLoad" role="status">Loading index checks…</p>

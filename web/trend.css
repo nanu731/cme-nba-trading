@@ -1,0 +1,71 @@
+#desk:has(#daily[hidden]) #trend {display:none}
+#trend {margin-bottom:20px;font-variant-numeric:tabular-nums;scroll-margin:12px}
+#trendStatus {padding:24px}
+#trendStatus button {color:var(--blue);text-decoration:underline}
+#trendStatus button:hover {color:var(--ink)}
+#trendStatus:not(:has(button)) {min-height:390px}
+#trendBoard {display:grid;grid-template-columns:minmax(342px,28%) minmax(0,1fr);grid-template-rows:auto 1fr}
+#trendBoard>* {min-width:0;padding:22px 24px}
+#trendBoard .trendTeam {padding-bottom:18px}
+.trendIdentity,.trendControls,#trendReadout,.trendKey {display:flex;align-items:center;gap:10px;min-width:0}
+#trend button,#trend select {touch-action:manipulation;-webkit-tap-highlight-color:#234cd925}
+#trend select {background-color:white;color:var(--ink);min-height:38px;border:1px solid var(--line);border-radius:8px;cursor:pointer;padding:0 6px}
+#trend select:hover {border-color:#8896af;color:var(--blue)}
+#trend .trendIdentity select {padding-left:0;font-weight:600;font-size:17px;letter-spacing:-.025em;flex:auto;border-color:transparent}
+#trend .trendIdentity select:hover {border-color:var(--line)}
+#trend .teamLogo {object-fit:contain;width:44px;height:44px;flex:none;margin:0}
+#trendAsOf {margin-top:22px}
+#trendSummary strong {font-size:clamp(38px,3.4vw,50px);letter-spacing:-.055em;display:block;margin:3px 0 4px}
+#trendSummary b {font-size:15px}
+#trendBounds {margin-top:10px}
+#trendBoard #trendForecast {border-top:1px solid var(--line);background:#fafbfe;padding-block:18px}
+#trendForecast h2 {font-size:15px;letter-spacing:-.01em;text-wrap:balance}
+#trendForecast strong {display:inline-block;margin:7px 0;font-size:23px;letter-spacing:-.035em}
+#trendForecast .note {font-size:13px}
+#trendBoard .trendVisual {grid-column:2;grid-row:1/3;border-left:1px solid var(--line);padding-bottom:15px}
+.trendControls {justify-content:space-between;flex-wrap:wrap}
+.trendControls div {display:flex;align-items:center}
+.trendControls .note {margin-right:8px}
+.trendControls button:disabled {opacity:.6;cursor:default}
+.trendControls button {border-radius:7px;padding:0 14px;min-height:38px;color:var(--muted);font-size:14px;font-weight:600}
+.trendControls button:hover {color:var(--blue);background:var(--soft)}
+.trendControls button[aria-pressed=true] {color:var(--blue);background:var(--tint)}
+#trendPeer {max-width:100%;font-size:14px;field-sizing:content}
+#trendReadout {margin-top:12px;gap:6px 18px;min-height:24px;flex-wrap:wrap;font-size:13px;line-height:1.5}
+#trendReadout time {color:var(--muted)}
+.trendKey {gap:6px}
+.trendKey:before {content:"";width:20px;border-top:3px solid var(--blue)}
+.trendKey+.trendKey:before {border-top:3px dashed #99400e}
+#trendPlot {touch-action:pan-y pinch-zoom;user-select:none;cursor:crosshair;height:250px;margin-block:4px;border-radius:3px}
+#trendPlot svg {pointer-events:none;display:block;overflow:visible}
+#trendPlot text {fill:var(--muted);font-size:12px}
+#trendHelp {font-size:12px;text-wrap:pretty}
+@media(max-width:950px) {
+  #trendStatus:not(:has(button)) {min-height:548px}
+  #trend {margin-bottom:14px}
+  #trendBoard {grid-template-columns:minmax(0,1fr) minmax(215px,40%);grid-template-rows:auto auto}
+  #trendBoard>* {padding:16px}
+  #trendBoard .trendVisual {grid-column:1/-1;grid-row:auto;border-left:none;border-top:1px solid var(--line)}
+  #trendBoard #trendForecast {border-left:1px solid var(--line);border-top:none;display:flex;flex-direction:column;justify-content:center}
+  #trendAsOf {margin-top:10px}
+  #trendSummary strong {display:inline-block;margin:0 12px 0 0;font-size:32px}
+  #trendBounds {margin-top:5px}
+}
+@media(max-width:590px) {
+  #trendStatus:not(:has(button)) {min-height:634px}
+  #trendBoard {grid-template-columns:minmax(0,1fr)}
+  #trendBoard .trendVisual {padding-top:10px}
+  #trendBoard #trendForecast {grid-row:3;border-top:1px solid var(--line);border-left:none}
+  .trendControls {gap:6px}
+  .trendControls button {padding:0 10px;min-width:42px}
+  #trendPeer {font-size:16px}
+  #trendReadout {font-size:12px;gap:4px 10px}
+  #trendPlot {height:210px}
+  #trendBoard .trendTeam {padding-bottom:12px}
+  #trend .trendIdentity select {font-size:16px}
+  #trend .teamLogo {width:36px;height:36px}
+}
+@media(max-width:355px) {
+  #trendBoard>* {padding-inline:10px}
+  .trendControls button {padding:0 6px;min-width:36px}
+}
