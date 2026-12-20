@@ -15,13 +15,13 @@
   <header><div class="container bar">
     <a class="logo" href="#outlook"><img src="mark.svg" width="32" height="32" alt="">Courtline</a>
     <nav aria-label="Sections">
-      <a href="#outlook">Team outlook</a><a href="#backtest">Backtest</a>
-      <a href="https://github.com/nanu731/cme-nba-trading/blob/main/MARKETS.md">Research <span aria-hidden="true">↗</span></a>
+      <a href="#outlook">Team outlook</a><a href="#forward">Forward</a><a href="#backtest">Backtest</a>
+      <a href="/research.html">Research</a>
     </nav>
     <span class="mode">Research only</span>
   </div></header>
   <main class="container" id="main">
-    <noscript>This desk needs JavaScript. <a href="https://github.com/nanu731/cme-nba-trading">Read the study and check the results.</a></noscript>
+    <noscript>This desk needs JavaScript. <a href="/research.html">Read the study and check the results.</a></noscript>
     <p id="load" role="status">Loading the basketball study…</p>
     <div id="desk" hidden>
       <div class="heading">
@@ -80,19 +80,21 @@
         </section>
       </div>
       <section id="backtest" hidden></section>
+      <section id="forward" class="paper" hidden></section>
     </div>
   </main>
   <footer class="container">
     <span>Independent study · No orders or live quotes</span>
     <a href="https://github.com/sportsdataverse/sportsdataverse-data">Adapted SportsDataverse data (CC BY 4.0)</a>
-    <a href="https://github.com/nanu731/cme-nba-trading">Code &amp; methods ↗</a>
+    <a href="/research.html">Study methods</a>
   </footer>
   <dialog id="scenario" aria-labelledby="scenarioTitle">
     <div class="identity"><h2 id="scenarioTitle">Test a price</h2><button id="close" aria-label="Close price test">×</button></div>
     <p id="target"></p>
     <p class="note">Hypothetical settlement using a frozen forecast. Enter only values you may use. Inputs stay in this tab. No orders.</p>
     <form id="quote" autocomplete="off">
-      <label class="wide">Scenario<select name="mode"><option value="model">Game projection · hypothetical horizon</option><option value="own">My estimate for a specific fixing</option></select></label>
+      <label class="wide">Scenario<select name="mode"><option value="model">Game projection · hypothetical horizon</option><option value="date">Game projection to a fixing date</option><option value="own">My estimate for a specific fixing</option></select></label>
+      <label class="wide" id="dateInput" hidden>Assumed fixing date (9 a.m. CT)<input type="date" name="fixing" disabled></label>
       <label>Contract size<select name="size"><option value="micro">Micro · $0.10/pt</option><option value="standard">Standard · $10/pt</option></select></label>
       <label><span id="anchor">Starting level (pts)</span><input type="number" step="0.01" inputmode="decimal" name="anchor" required></label>
       <label>Bid (pts)<input type="number" step="1" inputmode="decimal" name="bid" required></label>

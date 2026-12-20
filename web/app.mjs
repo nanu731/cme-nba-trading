@@ -24,7 +24,7 @@ const label = (n, long=false) => new Date(n * 86400000).toLocaleDateString('en-U
 const paper = $('#scenario')
 const form = $('#quote')
 const search = $('.search input')
-let data, team, days = 7, sort = 'estimate', direction = -1, panel = 'games'
+let data, issued, team, days = 7, sort = 'estimate', direction = -1, panel = 'games'
 let lastScenario
 const points = path => {
   let total = 0
@@ -116,7 +116,7 @@ function inspect() {
   } else if(panel==='drivers') {
     body = table(['Component','Per game','Season pts'],Object.entries(team.drivers)
       .map(([k,v])=>[k,signed(v/team.path.length),signed(v)]))
-    info = 'Regular-season contributions over '+team.path.length+' games. Scoring reflects twice the final margin. <a href="https://github.com/nanu731/cme-nba-trading/blob/main/TEAMS.md">Compare volatility ↗</a>'
+    info = 'Regular-season contributions over '+team.path.length+' games. Scoring reflects twice the final margin. <a href="/research.html">Read about volatility</a>'
   } else if(panel==='history') {
     const path=points(team.path)
     body = table(['Date','Opponent','Change','Total'],team.path.map((g,i)=>
@@ -156,54 +156,88 @@ function backtest() {
     '<details><summary>Coverage by game count</summary>'+table(['Games','Forecasts','Within range'],r.byCount.map(o=>[o.games,o.n,pct(o.coverage)]))+'</details>'+
     '<div><h3>Trading returns unavailable</h3><p>Zero matched contract replays. We lack permitted quotes and corresponding final settlements.</p>'+
     '<p>The study uses revised boxes and the realized schedule. Cup matchups and postponements may have been unknown at the time. Game forecasts exclude playoffs and title awards.</p>'+
-    '<p><a href="https://github.com/nanu731/cme-nba-trading/blob/main/STUDY.md">Read the evidence and limits ↗</a></p></div></div>'
+    '<p><a href="/research.html">Read the evidence and limits</a></p></div></div>'
   $('#backtest tbody').rows[r.models.indexOf(selected)].className='highlight'
 }
 
+function forwardTest() {
+  if (!issued || issued.through !== data.through) {
+    $('#forward').innerHTML='<p class="ahead">No matched forward snapshot. <a href="./">Retry</a></p>'
+    return
+  }
+  const window=issued.windows[days]
+  const rows=Object.entries(window.teams).sort((a,b)=>b[1].estimate-a[1].estimate)
+  $('#forward').innerHTML='<div class="ahead"><h2>'+label(day(issued.start))+' – '+label(day(window.endExclusive)-1,true)+'</h2>'+
+    '<p>Pending results · These game-point forecasts were frozen before play. The '+issued.model+' model uses data through '+
+    label(day(issued.through),true)+'. The two days before the window contribute no scores. The estimated ranges have not been tested for this extra delay.</p>'+
+    '<p>Earliest check · '+label(day(window.endExclusive),true)+' Eastern, once all final boxes are available.</p></div>'+
+    '<div class="scroll" tabindex="0" role="region" aria-label="Forward estimates, scroll for all teams">'+
+    table(['Team','Games','Change','80% range'],rows.map(([code,r])=>[
+      names[code],r.games,'<strong class="'+sign(r.estimate)+'">'+signed(r.estimate)+'</strong>',
+      signed(r.low,0)+' to '+signed(r.high,0)]))+'</div>'
+}
 function refresh(){
   const test = location.hash==='#backtest'
+  const prospective = location.hash==='#forward'
   if (paper.open) paper.close()
-  $('#outlook').hidden=test
+  $('#outlook').hidden=test||prospective
   $('#backtest').hidden=!test
-  $('#title').textContent=test?'Forecast backtest':'Team outlook'
-  $('#caption').textContent=test?'Basketball forecast accuracy · No trading returns':
+  $('#forward').hidden=!prospective
+  $('#title').textContent=test?'Forecast backtest':prospective?'Forward test':'Team outlook'
+  $('#caption').textContent=test?'Basketball forecast accuracy · No trading returns':prospective?
+    'Issued Dec 20, 2026 UTC  ·  30 teams  ·  No trading positions':
     'Retrospective snapshot through '+label(day(data.through),true)+'  ·  No live prices'
   for (const a of $$('nav a')) {
-    if(a.hash===(test?'#backtest':'#outlook')) a.setAttribute('aria-current','page')
+    if(a.hash===(test?'#backtest':prospective?'#forward':'#outlook')) a.setAttribute('aria-current','page')
     else a.removeAttribute('aria-current')
   }
   for(const b of $$('[data-days]')) b.setAttribute('aria-pressed',+b.dataset.days===days)
   if(test) backtest()
+  else if(prospective) forwardTest()
   else {board(); detail()}
 }
 
 function describeScenario(){
-  const model=form.elements.mode.value==='model'
-  $('#target').textContent=team.code+' · '+(model ?
+  const mode=form.elements.mode.value
+  const model=mode!=='own'
+  $('#dateInput').hidden=mode!=='date'
+  const fixing=form.elements.fixing
+  fixing.disabled=mode!=='date'
+  fixing.required=!fixing.disabled
+  fixing.min=labelISO(day(data.start)+1)
+  fixing.max=labelISO(day(data.start)+days)
+  const warning = 'Assume every scheduled game before the fixing enters on time. Use a starting level through '+label(day(data.through),true)+'. Verify listing and rule changes separately.'
+  $('#target').textContent=team.code+' · '+(mode==='date'?warning:model?
     'Apply '+signed(team[days].estimate)+' game points to the level through '+label(day(data.through),true)+'. This retrospective '+days+'-day window has no corresponding listed expiry.' :
     'Enter your own expected final level and a bid and ask for the same expiry. The game model is excluded.')
   $('#anchor').textContent=model?'Starting level (pts)':'Expected fixing (pts)'
   $('#result').textContent=''
 }
+const labelISO = n => new Date(n * 86400000).toISOString().slice(0,10)
 function priceTest(event) {
   event.preventDefault()
   const values=new FormData(form)
   const model=values.get('mode')==='model'
   const p=team[days], base=Number(values.get('anchor'))
+  const dated=values.get('mode')==='date'
+  const games=dated?p.fixtures.filter(g=>g.date<values.get('fixing')):p.fixtures
+  const change=dated?games.reduce((n,g)=>n+g.change,0):model?p.estimate:0
   try {
     const calc = delta => price({size:values.get('size'),fair:base+delta,
       bid:Number(values.get('bid')),ask:Number(values.get('ask')),
       fee:Number(values.get('fee')),slip:Number(values.get('slip'))})
-    const mid=calc(model?p.estimate:0)
+    const mid=calc(change)
     const low=model?calc(p.low):null,high=model?calc(p.high):null
     const side = (key,title) => '<div><small>'+title+' net</small><b class="'+sign(mid[key])+'">'+usd(mid[key])+'</b>'+
       (model?'<br>'+usd(Math.min(low[key],high[key]))+' to '+usd(Math.max(low[key],high[key])):'')+'</div>'
     const best=mid.long>0?'long':mid.short>0?'short':null
-    $('#result').innerHTML='<div class="outputs">'+side('long','Long')+side('short','Short')+'</div>'+
+    $('#result').innerHTML='<p>Estimated level · '+number(base+change,2)+' pts'+
+      (dated?' from '+games.length+' games ('+signed(change)+' pts)':'')+'</p>'+
+      '<div class="outputs">'+side('long','Long')+side('short','Short')+'</div>'+
       (best?'Only the '+best+' estimate clears costs.':'Neither estimate clears costs.')+
       ' Positive estimates require an ask at or below '+number(Math.ceil(mid.buyBelow)-1,0)+
       ' or a bid at or above '+number(Math.floor(mid.sellAbove)+1,0)+' pts.'+
-      (model?' Ranges reflect game uncertainty only. No listed expiry matches.':' Based entirely on the entered estimate.')
+      (dated?' No calibrated range for custom dates.':model?' Ranges reflect game uncertainty only. No listed expiry matches.':' Based entirely on the entered estimate.')
   } catch(error) { $('#result').textContent=error.message }
 }
 function listen(){
@@ -268,6 +302,13 @@ async function load(){
     const response=await fetch('study.json')
     if(!response.ok) throw new Error('Study unavailable')
     data=await response.json()
+    try {
+      const snapshot=await (await fetch('issued.json')).json()
+      if ([7,28].every(n=>data.teams.every(t=>{
+        const r=snapshot.windows[n].teams[t.code]
+        return [r.games,r.estimate,r.low,r.high].every(Number.isFinite)
+      }))) issued=snapshot
+    } catch { /* Forward forecasts have a separate unavailable state. */ }
     if (data.teams.length!==30 || new Set(data.teams.map(t=>t.code)).size!==30 ||
         data.teams.some(t=>!Object.hasOwn(names,t.code) || !t.path.length ||
           ![7,28].every(n=>[t[n].estimate,t[n].low,t[n].high].every(Number.isFinite) &&
@@ -279,7 +320,7 @@ async function load(){
     $('#load').hidden=true
   } catch {
     $('#desk').hidden=true
-    $('#load').innerHTML='Could not load the complete study. <a href="">Retry</a> or <a href="https://github.com/nanu731/cme-nba-trading/blob/main/STUDY.md">open the written results</a>.'
+    $('#load').innerHTML='Could not load the complete study. <a href="">Retry</a> or <a href="/research.html">open the written results</a>.'
   }
 }
 load()

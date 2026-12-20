@@ -205,3 +205,15 @@ form button {grid-column:1/-1}
 #result {overflow-wrap:anywhere}
 #backtest .scroll table {min-width:470px}
 #teamName:focus, #title:focus {outline:none}
+.ahead {padding:22px;max-width:800px}
+.ahead p {font-size:15px;color:var(--muted);line-height:1.55;margin-top:9px}
+#forward .scroll {max-height:none}
+#forward td:last-child {white-space:nowrap}
+button,a {touch-action:manipulation}
+@media(max-width:430px) {
+  nav {gap:0;justify-content:space-between}
+  nav a {font-size:13px}
+  #forward th,#forward td {font-size:12px}
+  #forward th:first-child,#forward td:first-child {padding-left:9px}
+  #forward td:last-child {padding-right:9px;white-space:normal}
+}
