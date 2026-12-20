@@ -161,6 +161,32 @@ test('rejects a monthly termination during the weekend even when all inputs agre
     { product: weekend.product, lastTradeAt: weekend.expiry }), /serial/)
 })
 
+test('both sizes of a monthly must terminate together and share one final level', () => {
+  const expiry = '2027-01-04T15:00:00Z'
+  const pair = (secondExpiry, level) => {
+    const ids = [{ product: 'BOSBM', size: 'micro', securityId: '123', expiry },
+      { product: 'BOSB', size: 'standard', securityId: '456', expiry: secondExpiry }]
+    return replay(ids.map(row => ({ ...forecast, ...row })), ids.map(row => ({ ...quote, ...row })),
+      ids.map((row, i) => ({ ...settlement, ...row, publishedAt: row.expiry, level: i ? level : 7600 })),
+      ids.map(({ expiry, ...row }) => ({ ...instrument, ...row, lastTradeAt: expiry })), now)
+  }
+  assert.throws(() => pair('2027-01-05T15:00:00Z', 7600), /monthly termination/)
+  assert.throws(() => pair('2027-01-04T15:00:00.000Z', 7400), /final level/)
+  assert.equal(pair(expiry, 7600).length, 2)
+})
+
+test('weekly and monthly products sharing a team fixing must use the same final', () => {
+  const expiry = '2027-06-01T14:00:00Z'
+  const ids = [{ product: 'BOS5B', securityId: '123' }, { product: 'BOSBM', securityId: '456' }]
+  const pair = level => replay(
+    ids.map(row => ({ ...forecast, ...row, expiry })), ids.map(row => ({ ...quote, ...row, expiry })),
+    ids.map((row, i) => ({ ...settlement, ...row, expiry, publishedAt: expiry, level: i ? level : 7600 })),
+    ids.map(row => ({ ...instrument, ...row, lastTradeAt: expiry, contractMonth: '202705' })),
+    Date.parse(expiry))
+  assert.throws(() => pair(7600.01), /final level/)
+  assert.equal(pair(7600).length, 2)
+})
+
 test('rejects overlapping security IDs and weekly aliases at the same fixing', () => {
   const pair = other => replay([forecast, { ...forecast, ...other }],
     [quote, { ...quote, ...other }], [settlement, { ...settlement, ...other }],

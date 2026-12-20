@@ -164,3 +164,68 @@ test('a revised expiry under a different weekly digit cannot reuse a still-open 
   assert.equal(second.reasons.invalid_inputs, 1)
   assert.equal(second.pending, 1)
 })
+
+function monthlyPair() {
+  const journal = setup()
+  const { put } = journal
+  const expiry = '2027-01-04T15:00:00Z'
+  const ids = [{ product: 'BOSBM', size: 'micro', securityId: '123' },
+    { product: 'BOSB', size: 'standard', securityId: '456' }]
+  put('authorized', { ...permission, validUntil: '2027-02-01T00:00:00Z' })
+  put('instruments', ids.map(id => ({ ...instrument, ...id, lastTradeAt: expiry })))
+  put('quotes', ids.map(id => ({ ...quote, ...id, expiry })))
+  put('basis', ids.map(id => ({ ...basis, ...id, expiry, gameDates: ['2026-12-21', '2026-12-22'] })))
+  const finals = ids.map(id => ({ ...final, ...id, expiry, publishedAt: expiry }))
+  return { ...journal, finals, at: Date.parse(expiry) }
+}
+
+test('a later listing cannot change the termination already frozen for the other size', () => {
+  const { put, run, finals } = monthlyPair()
+  put('instruments', [{ ...instrument, product: 'BOSBM', lastTradeAt: finals[0].expiry }])
+  assert.equal(run().decisions, 1)
+  const next = { ...day, start: '2026-12-21', through: day.start, issuedUtc: '2026-12-21T15:04:00Z' }
+  const id = { product: 'BOSB', size: 'standard', securityId: '456' }
+  const expiry = '2027-01-05T15:00:00Z'
+  put('instruments', [{ ...instrument, ...id, lastTradeAt: expiry, receivedAt: '2026-12-21T14:00:00Z' }])
+  put('quotes', [{ ...quote, ...id, expiry, quotedAt: '2026-12-21T15:04:59Z', receivedAt: '2026-12-21T15:04:59Z' }])
+  put('basis', [{ ...basis, ...id, expiry, through: day.start, cutoffAt: '2026-12-21T15:01:00Z',
+    gameDates: ['2026-12-21', '2026-12-22'] }])
+  assert.equal(run(next, now + 86400000).reasons.invalid_inputs, 1)
+})
+
+test('contradictory finals leave both contracts pending without changing the frozen decisions', () => {
+  const { put, run, read, finals, at } = monthlyPair()
+  put('settlements', [finals[0], { ...finals[1], level: 7600 }])
+  assert.equal(run().long, 2)
+  const first = read()[0]
+  const conflict = run(day, at)
+  assert.equal(conflict.pending, 2)
+  assert.equal(conflict.netUSD, null)
+  assert.deepEqual(read(), [first])
+  put('settlements', finals)
+  assert.equal(run(day, at).scored, 2)
+  assert.deepEqual(read()[0], first)
+})
+
+test('a later final must match the journal even if the first final leaves the source file', () => {
+  const { put, run, read, finals, at } = monthlyPair()
+  assert.equal(run().pending, 2)
+  put('settlements', [finals[0]])
+  const partial = run(day, at)
+  assert.equal(partial.scored, 1)
+  assert.equal(partial.pending, 1)
+  put('settlements', [{ ...finals[1], level: 7600 }])
+  assert.deepEqual(run(day, at), partial)
+  assert.equal(read().length, 2)
+  put('settlements', [finals[1]])
+  assert.equal(run(day, at).scored, 2)
+  assert.equal(read().length, 3)
+})
+
+test('an unpublished final cannot block a valid release for the other size', () => {
+  const { put, run, finals, at } = monthlyPair()
+  assert.equal(run().pending, 2)
+  put('settlements', [finals[0], { ...finals[1], level: 7600, publishedAt: new Date(at + 1).toISOString() }])
+  assert.equal(run(day, at).scored, 1)
+  assert.equal(run(day, at + 1).pending, 1)
+})

@@ -3,7 +3,7 @@ import {
   appendFileSync, closeSync, openSync, readFileSync, realpathSync, unlinkSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { decisionsFor, definitions, replay, teams, time } from './replay.mjs'
+import { conflictingFinals, decisionsFor, definitions, replay, teams, time } from './replay.mjs'
 
 const dayMs = 86400000
 const iso = ms => new Date(ms).toISOString()
@@ -132,11 +132,13 @@ function journal(dir, day, clock) {
   const append = record => appendFileSync(path, JSON.stringify(record) + '\n', { flush: true, mode: 0o600 })
   const previous = new Map()
   const scored = new Map()
+  const verifiedFinals = []
   let rows
   for (const line of lines.split('\n').filter(Boolean)) {
     const record = JSON.parse(line)
     if (record.result) {
       scored.set(id(record.result), record.result)
+      verifiedFinals.push(record.settlement)
     } else {
       if (record.start === start) rows = record.rows
       for (const r of record.rows) if (r.side) previous.set(id(r.instrument), r)
@@ -153,6 +155,7 @@ function journal(dir, day, clock) {
   const now = clock()
   if (auth && now < time(auth.validUntil) && previous.size > scored.size) {
     const finals = input(dir, 'settlements')
+    const ready = []
     for (const [key, r] of previous) {
       if (scored.has(key) || time(r.forecast.expiry) > now) continue
       let settlement, result
@@ -161,6 +164,13 @@ function journal(dir, day, clock) {
         if (!settlement) continue
         result = replay([r.forecast], [r.quote], [settlement], [r.instrument], now)[0]
       } catch { continue } // Unverified finals leave the decision pending.
+      verifiedFinals.push(settlement)
+      ready.push({ key, settlement, result })
+    }
+    // Check all eligible finals together so file order cannot select a winner.
+    const conflicts = conflictingFinals(verifiedFinals)
+    for (const { key, settlement, result } of ready) {
+      if (conflicts.has(settlement)) continue
       append({ checkedAt: iso(now), auth, settlement, result })
       scored.set(key, result)
     }

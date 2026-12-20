@@ -27,6 +27,8 @@ The remaining inputs are local JSON arrays. They must come from independently ve
 | `basis.json` | One independently reconciled starting level, fixing schedule and cost record per contract, as detailed below. |
 | `settlements.json` | Official finals in replay format, read only after the decision batch is durable. Missing, duplicate, early or mismatched finals leave previously recorded decisions pending. |
 
+The journal checks both monthly sizes against any termination already frozen for the same team and month. For a [shared fixing](REPLAY.md#timing-and-verification), it compares eligible final levels before writing any new scores. Conflicting levels leave the affected new scores pending. A missing or unpublished final leaves only that contract pending. A later release must agree with any score already recorded for that fixing, even if the earlier release has left the input file. Earlier decisions and scores stay intact.
+
 Each basis row includes the replay identity fields `team`, `product`, `size`, `securityId`, `expiry` and `source`. The remaining fields have these meanings.
 
 - `verified` must be true. The permitted starting `level` covers games through `through`, the day before the forecast. UTC `cutoffAt` is when the last relevant input became available. All basis inputs must be known by forecast issuance.

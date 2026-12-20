@@ -68,6 +68,7 @@ export function definitions(rows) {
   const records = index(rows, ['updatedAt', 'receivedAt', 'activationAt', 'contractMonth'], 'lastTradeAt')
   const ends = new Map()
   const weekly = new Set()
+  const monthly = new Map()
   const productMonths = new Set()
   const ordered = [...records.values()].sort((a, b) => time(a.activationAt) - time(b.activationAt))
   for (const d of ordered) {
@@ -93,6 +94,9 @@ export function definitions(rows) {
       weekly.add(fixing)
     } else {
       check(firstWeek, 'Invalid serial contract month')
+      const teamMonth = d.team + '/' + month
+      check(!monthly.has(teamMonth) || monthly.get(teamMonth) === end, 'Conflicting monthly termination')
+      monthly.set(teamMonth, end)
     }
   }
   return records
@@ -135,10 +139,23 @@ export function decisionsFor(forecasts, quotes, instruments) {
   })
 }
 
+// The contract multiplier changes the dollar amount, never the underlying close.
+export function conflictingFinals(rows) {
+  const byFixing = Map.groupBy(rows, row => row.team + '/' + time(row.expiry))
+  const conflicts = new Set()
+  for (const group of byFixing.values()) {
+    if (group.some(row => row.level !== group[0].level)) {
+      for (const row of group) conflicts.add(row)
+    }
+  }
+  return conflicts
+}
+
 export function replay(forecasts, quotes, settlements, instruments, now = Date.now()) {
   const decisions = decisionsFor(forecasts, quotes, instruments)
   const finals = index(settlements, ['publishedAt', 'kind', 'level'])
   check(decisions.length === finals.size, 'Unmatched settlements')
+  check(!conflictingFinals(settlements).size, 'Conflicting final levels for one team fixing')
   return decisions.map(({ key, f, inputs, side, expectedUSD }) => {
     const s = finals.get(key)
     check(s?.securityId === f.securityId && s.kind === 'final' &&
