@@ -1,5 +1,6 @@
 import {DurableObject} from 'cloudflare:workers'
-import {run,nextRun} from './cloud_job.mjs'
+import {dateET} from './cloud_data.mjs'
+import {run,nextRun,nextPreview,refresh} from './cloud_job.mjs'
 import initial from './initial.mjs'
 
 export class Courtline extends DurableObject {
@@ -19,6 +20,13 @@ export class Courtline extends DurableObject {
     // Keep the following attempt scheduled even when a feed fails or the isolate restarts.
     const now=Date.now(), next=nextRun(now)
     if(next)await this.ctx.storage.setAlarm(next)
+    const target=this.db.read('nextPreview')
+    if(target && target<=now && dateET(target)===dateET(now)){
+      await this.schedulePreview(now,next)
+      try{await refresh(this.db,initial.playerSeed,target)}
+      catch{this.db.once('previewError/'+target,true)}
+      return
+    }
     try{
       await run(this.db,initial)
     }catch{
@@ -28,6 +36,15 @@ export class Courtline extends DurableObject {
       return
     }
     this.db.put('failures',0)
+    await this.schedulePreview(Date.now(),next)
+  }
+  async schedulePreview(now,next){
+    const slate=this.db.read('capture/'+dateET(now))?.slate??[]
+    const upcoming=nextPreview(slate,now)
+    if(upcoming && upcoming<next && this.db.read('pregame')?.start===dateET(now)){
+      this.db.put('nextPreview',upcoming)
+      await this.ctx.storage.setAlarm(upcoming)
+    }else this.db.put('nextPreview',null)
   }
   async snapshot(path){
     // One bootstrap alarm on the first read. Reads cannot run a model or reset an active timer.

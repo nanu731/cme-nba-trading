@@ -6,7 +6,7 @@ const models=['Paired','Rotation','Persistence']
 const map=(keys,f)=>Object.fromEntries(keys.map(key=>[key,f(key)]))
 const key=(day,n)=>'trial/'+day+'/'+n
 
-function seal(issue,rotation,n,prior,issuedUtc){
+export function seal(issue,rotation,n,prior,issuedUtc){
   const at=Date.parse(issuedUtc)
   if(!Number.isFinite(at) || dateET(at)!==issue.start || !(at>=Date.parse(issue.issuedUtc)) ||
      issue.through!==add(issue.start,-1) || issue.teams.length!==teams.length)return null

@@ -1,7 +1,7 @@
-import {add,teams,check,dateET,collect} from './cloud_data.mjs'
-import {players} from './cloud_players.mjs'
+import {add,teams,check,dateET,collect,lineups} from './cloud_data.mjs'
+import {players,sleeper} from './cloud_players.mjs'
 import {rotation} from './cloud_rotation.mjs'
-import {trial} from './cloud_trial.mjs'
+import {trial,seal} from './cloud_trial.mjs'
 import {forecast} from './cloud_model.mjs'
 import {indexes,last} from './cloud_index.mjs'
 import {score,forwardScore,rotationScore} from './cloud_score.mjs'
@@ -53,7 +53,7 @@ function scoreDue(db,observed,start,{forward,rotation}){
   return {blockedScores:blocked,forwardRmse}
 }
 
-export async function run(db,initial,clock=Date.now,load=collect,loadPlayers=players){
+export async function run(db,initial,clock=Date.now,load=collect,loadPlayers=players,loadNews=sleeper,loadFive=lineups){
   const start=dateET(clock()),closing=start>last
   if(start<'2026-12-20'||start>add(last,3))return
   const key='issue/'+start
@@ -106,21 +106,49 @@ export async function run(db,initial,clock=Date.now,load=collect,loadPlayers=pla
       const cutoffKey='playerThrough/'+start
       let predictions=null,playerThrough=db.read(cutoffKey)??null
       const beforeTip=()=>dateET(clock())===start && clock()<(data.tip??Infinity)
+      let control=null,context=null
       if(!playerThrough && issue && add(start,7)<=add(last,1) && beforeTip()){
         try{
           const batch=await loadPlayers(data.season,start,initial.playerSeed)
           const seasonGames=data.season.filter(g=>g.date<=batch.through).length
-          predictions=rotation(initial.playerSeed,{...issue,seasonGames},batch.games)
+          const modelIssue={...issue,seasonGames}
+          control=rotation(initial.playerSeed,modelIssue,batch.games)
+          predictions=control
+          if(data.slate?.length && beforeTip()){
+            const [injuries,five]=await Promise.all([loadNews(db,start,clock),loadFive(start,data.slate,clock)])
+            const news={names:batch.names,injuries,lineups:five,coverage:{}}
+            predictions=rotation(initial.playerSeed,modelIssue,batch.games,news)
+            context={start,seasonGames,batch,injuries,five,slate:data.slate,coverage:news.coverage}
+          }
           playerThrough=batch.through
         }catch(error){
+          predictions=null
+          control=null
           db.once('playerError/'+start,{message:String(error).slice(0,150)})
         }
       }
       const issued=new Date(clock()).toISOString()
-      if(predictions && !beforeTip()){predictions=null;playerThrough=null}
+      if(predictions && !beforeTip()){predictions=null;control=null;playerThrough=null}
       db.atomic(()=>{
         const summary=trial(db,issue,predictions,data.season,start,issued)
-        if(summary.issuedUtc)db.once(cutoffKey,playerThrough)
+        // Same scoring inputs, independent history of gaps for the no-news control.
+        const path=k=>k.startsWith('score/')?k:'control/'+k
+        const baseline=trial({read:k=>db.read(path(k)),once:(k,v)=>db.once(path(k),v),
+          put:(k,v)=>db.put(path(k),v)},issue,control,data.season,start,issued)
+        const previous=db.read('public/trial.json')
+        if(summary.issuedUtc){
+          db.once(cutoffKey,playerThrough)
+          if(context){
+            db.put('pregame',context)
+            db.once('morning/'+start,{five:context.five,coverage:context.coverage})
+            summary.availability={at:context.injuries.at,sleeper:context.injuries.ok,teams:context.coverage}
+          }else if(previous?.start===start)summary.availability=previous.availability
+        }
+        for(const n of [7,28]){
+          const w=summary.windows[n],b=baseline.windows[n]
+          if(b.scored && b.scored===w.scored)w.controlRmse=b.rmse
+          if(previous?.start===start && previous.windows[n].preview)w.preview=previous.windows[n].preview
+        }
         db.put('public/trial.json',{...summary,playerThrough:summary.issuedUtc?playerThrough:null})
       })
     }
@@ -145,4 +173,44 @@ export function nextRun(now){
     }
   }
   return null
+}
+
+// One check per distinct tip time. Reuse the morning's exact inputs, even if
+// earlier games on this slate have finished. Never write to the score ledger.
+export function nextPreview(slate,now){
+  const dates=slate.map(g=>g.tip-10*60000).filter(t=>t>now)
+  return dates.length?Math.min(...dates):null
+}
+
+export async function refresh(db,seed,target,clock=Date.now,load=lineups){
+  const start=dateET(target),context=db.read('pregame')
+  const summary=db.read('public/trial.json')
+  if(context?.start!==start || summary?.start!==start || clock()<target)return
+  const {batch,seasonGames,injuries}=context
+  const slate=context.slate.filter(g=>g.tip===target+600000 && g.tip>clock())
+  if(!slate.length || db.has('preview/'+target))return
+  const five=await load(start,slate,clock)
+  // Never replace morning information with a failed or downgraded report.
+  const ready=slate.filter(({home,away})=>[home,away].some(c=>five.teams[c]?.confirmed) &&
+    [home,away].every(c=>!context.five.teams[c]?.confirmed || five.teams[c]?.confirmed))
+  const news={names:batch.names,injuries,lineups:five,coverage:{}}
+  const issue=db.read('issue/'+start)
+  const predictions=rotation(seed,{...issue,seasonGames},batch.games,news)
+  const now=clock(),at=new Date(now).toISOString()
+  if(now>=target+600000 || dateET(now)!==start)return
+  for(const n of [7,28]){
+    const w=summary.windows[n]
+    if(!w.teams)continue
+    const update=seal(issue,predictions,n,db.read('trial/'+add(start,-n)+'/'+n),at)
+    if(!update)continue
+    w.preview??={}
+    for(const {home,away} of ready)for(const code of [home,away]){
+      const {Rotation,Persistence}=update.teams[code]
+      w.preview[code]={at,Rotation,Persistence,...news.coverage[code]}
+    }
+  }
+  db.atomic(()=>{
+    db.once('preview/'+target,{five,at})
+    db.put('public/trial.json',summary)
+  })
 }

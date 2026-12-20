@@ -100,3 +100,62 @@ test('rolling trial recovers before tip, then seals independently of the primary
     assert.deepEqual(db.read('public/trial.json'),result)
     assert.equal(db.read('public/daily.json'),daily)
   })
+
+import {nextPreview,refresh} from '../../worker/cloud_job.mjs'
+test('pregame revisions use the frozen morning batch and never replace the scored issue',async()=>{
+  const db=database(),day='2026-12-21',clock=()=>Date.parse(day+'T15:05Z')
+  const data=archive(day),{home,away}=data.season.find(g=>g.date===day)
+  data.slate=[{home,away,tip:data.tip}]
+  const recent={},players={},names={},weights={}
+  const codes=[...new Set(data.season.map(g=>g.home))]
+  for(const [i,code] of codes.entries()){
+    const lineup=[]
+    for(let j=1;j<=6;j++){
+      const id=10*i+j
+      names[id]='Player '+id
+      players[id]=[code,0,40,j===1?45:10,...Array(11).fill(0)]
+      lineup.push([id,40,Number(j<=5)])
+    }
+    recent[code]=[lineup]
+  }
+  for(const n of [7,28]){
+    weights[n]=Array(37).fill(0)
+    weights[n][3]=1
+    weights[n][16]=-1
+  }
+  const seed={start:day,games:data.season.filter(g=>g.date<day).length,
+    players,recent,weights,league:[480,...Array(10).fill(0)]}
+  const starters=recent[home][0].slice(0,5).map(p=>p[0])
+  const injuries={at:new Date(clock()).toISOString(),ok:true,rows:[
+    {code:home,name:names[starters[0]],status:'Out',updated:clock()}]}
+  const tick=()=>run(db,{...initial,playerSeed:seed},clock,()=>data,
+    ()=>({games:[],through:'2026-12-20',names}),()=>injuries,()=>({teams:{}}))
+  await run(db,{...initial,playerSeed:seed},clock,()=>data,
+    ()=>({games:[],through:'2026-12-20',names}),()=>{throw Error('news error')},()=>({teams:{}}))
+  assert(!db.has('trial/'+day+'/7'))
+  assert(!db.has('control/trial/'+day+'/7'))
+  await tick()
+  const morning=structuredClone(db.read('public/trial.json'))
+  assert.equal(morning.availability.teams[home].applied,1)
+  const target=nextPreview(data.slate,clock())
+  assert.equal(target,data.tip-600000)
+  assert.equal(nextPreview(data.slate,target),null)
+  const confirmed=()=>({teams:{[home]:{confirmed:true,starters,inactive:[]}}})
+  await refresh(db,seed,target,()=>data.tip,confirmed)
+  assert.deepEqual(db.read('public/trial.json'),morning)
+  await refresh(db,seed,target,()=>target,confirmed)
+  for(const n of [7,28]){
+    const w=db.read('public/trial.json').windows[n]
+    assert.deepEqual(w.teams,morning.windows[n].teams)
+    const base=db.read('control/trial/'+day+'/'+n).teams[home]
+    for(const model of ['Rotation','Persistence']){
+      assert.notEqual(w.teams[home][model],base[model])
+      assert.equal(w.preview[home][model],base[model])
+    }
+    assert.equal(w.preview[home].applied,0)
+    assert.equal(Object.keys(w.preview).length,2)
+  }
+  await tick()
+  assert(!JSON.stringify(db.read('public/trial.json')).includes('Player '))
+  assert(db.read('public/trial.json').windows[7].preview[home].usedFive)
+})
