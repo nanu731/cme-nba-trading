@@ -21,7 +21,7 @@ ROOT = daily.ROOT
 LAST = date(2027, 4, 11)
 PUBLIC = ("_headers", "app.mjs", "comparisons.json", "index.html", "issued.json", "mark.svg",
           "logos.mjs", "trend.css", "trend.mjs", "trend.json", "rotation.json", "rotation-forward.json", "depth.json",
-          "pricing.mjs", "scanner.mjs", "scan-view.mjs", "research.html", "study.json", "style.css")
+          "pricing.mjs", "scanner.mjs", "scan-view.mjs", "ranges.mjs", "research.html", "study.json", "style.css")
 
 
 def clock():

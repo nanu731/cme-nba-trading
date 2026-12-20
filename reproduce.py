@@ -9,12 +9,15 @@ from tempfile import TemporaryDirectory
 
 from compare_windows import compare
 from cloud_model_seed import render as render_cloud_seed
+from game_ranges import replay as replay_ranges
 
 
 ROOT = Path(__file__).resolve().parent
 
 
 def verify():
+    if replay_ranges()[0] != (ROOT / "web/ranges.mjs").read_text():
+        raise ValueError("Scanner game-count scenarios differ from the frozen replay")
     if render_cloud_seed().encode() != (ROOT / "cloud_seed.mjs").read_bytes():
         raise ValueError("Cloud model seed differs from the frozen inputs. Check the numerical runtime.")
     if [r for r in compare() if r["split"] == "test"] != json.loads(
