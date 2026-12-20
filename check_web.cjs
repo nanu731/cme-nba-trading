@@ -1,0 +1,95 @@
+// Browser smoke test, run with Playwright available and an isolated headless Chrome.
+const { chromium } = require('playwright')
+const assert = require('node:assert/strict')
+const study = require('./web/study.json')
+const url = process.argv[2] || 'http://127.0.0.1:8739/'
+
+async function run() {
+  const browser = await chromium.launch({channel:'chrome'})
+  try {
+    const page = await browser.newPage({viewport:{width:1390,height:950}})
+    page.setDefaultTimeout(3500)
+    const errors = []
+    page.on('pageerror',e => errors.push(e.message))
+    page.on('requestfailed',r => errors.push(r.url()))
+    page.on('response',r => { if (!r.ok() && r.status() !== 304) errors.push(r.url()) })
+    await page.goto(url)
+    const find = selector=>page.locator(selector)
+    await find('#teamName').waitFor()
+    assert.equal(await find('[data-team]').count(),30)
+    for (const horizon of [7,28]) {
+      await find('[data-days="'+horizon+'"]').click()
+      for(const team of study.teams) {
+        await find('[data-team="'+team.code+'"]').click()
+        const projection=team[horizon]
+        assert.match(await find('#meta').innerText(),new RegExp('^'+team.code))
+        assert.equal(await find('#panel tbody tr').count(),projection.fixtures.length)
+        const shown=await find('#stats strong').first().innerText()
+        assert(Math.abs(parseFloat(shown.replace('−','-').replace(',',''))-projection.estimate)<0.051)
+      }
+    }
+    await find('[data-sort=name]').click()
+    assert.equal(await find('[data-team]').first().getAttribute('data-team'),'ATL')
+    const search=find('input[type=search]')
+    await search.fill('nobody')
+    assert(await find('#empty').isVisible())
+    await find('#empty button').click()
+    await search.fill('Boston')
+    await page.keyboard.press('Tab')
+    await find('[data-team=BOS]').press('Enter')
+    await find('[data-panel=drivers]').click()
+    assert.equal(await find('#panel tbody tr').count(),7)
+    await find('[data-panel=history]').click()
+    assert.equal(await find('#panel tbody tr').count(),study.teams.find(t=>t.code==='BOS').path.length)
+    await find('[data-panel=models]').click()
+    assert.equal(await find('#panel tbody tr').count(),4)
+    await find('#check').press('Enter')
+    await find('[name=mode]').selectOption('own')
+    for(const [key,value] of Object.entries({anchor:'7515',ask:'7500',bid:'7498',fee:'0.30',slip:'2'}))
+      await find('[name='+key+']').fill(value)
+    await find('form button').click()
+    assert.match(await find('#result').innerText(),/\$1\.00/)
+    await find('[name=bid]').fill('7500')
+    await find('form button').click()
+    assert.match(await find('#result').innerText(),/bid below ask/)
+    await page.keyboard.press('Escape')
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'check')
+    await search.fill('NOP')
+    await find('[data-team=NOP]').click()
+    await find('[data-days="7"]').click()
+    await find('#check').click()
+    await find('[name=size]').selectOption('standard')
+    for(const [key,value] of Object.entries({anchor:'7500',ask:'7332',bid:'7331',fee:'19.05',slip:'0'}))
+      await find('[name='+key+']').fill(value)
+    await find('form button').click()
+    assert.equal(await find('.outputs b').first().textContent(),'$0.00003')
+    await page.keyboard.press('Escape')
+    await find('nav a[href="#backtest"]').click()
+    await find('#backtest h2').first().waitFor()
+    await find('#backtest summary').last().click()
+    assert.equal(await find('#backtest .highlight').count(),1)
+    for(const width of [320,390,768,1024,1440]){
+      await page.setViewportSize({width,height:850})
+      for(const hash of ['#backtest','#outlook']){
+        await find('nav a[href="'+hash+'"]').click()
+        await find(hash).waitFor()
+        assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+hash)
+      }
+    }
+    await page.setViewportSize({width:390,height:845})
+    await find('a[href="#board"]').click()
+    await find('nav a[href="#backtest"]').click()
+    await find('#backtest').waitFor()
+    await page.goBack()
+    await find('#board').waitFor()
+    assert.deepEqual(errors,[])
+    const damaged=structuredClone(study)
+    delete damaged.teams[1][7].low
+    await page.route('**/study.json',r=>r.fulfill({json:damaged}))
+    await page.reload()
+    await find('#load a').first().waitFor()
+    assert(await find('#desk').isHidden())
+    console.log('OK · 60 projections, filtering, panels, keyboard, prices, 5 widths, navigation, unavailable data')
+  } finally { await browser.close() }
+}
+run().catch(error=>{console.error(error);process.exitCode=1})

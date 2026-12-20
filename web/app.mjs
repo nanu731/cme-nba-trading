@@ -1,0 +1,285 @@
+import { price } from './pricing.mjs'
+
+const names = {
+  ATL:'Atlanta Hawks', BOS:'Boston Celtics', BKN:'Brooklyn Nets', CHA:'Charlotte Hornets',
+  CHI:'Chicago Bulls', CLE:'Cleveland Cavaliers', DAL:'Dallas Mavericks', DEN:'Denver Nuggets',
+  DET:'Detroit Pistons', GSW:'Golden State Warriors', HOU:'Houston Rockets', IND:'Indiana Pacers',
+  LAC:'LA Clippers', LAL:'Los Angeles Lakers', MEM:'Memphis Grizzlies', MIA:'Miami Heat',
+  MIL:'Milwaukee Bucks', MIN:'Minnesota Timberwolves', NOP:'New Orleans Pelicans',
+  NYK:'New York Knicks', OKC:'Oklahoma City Thunder', ORL:'Orlando Magic', PHI:'Philadelphia 76ers',
+  PHX:'Phoenix Suns', POR:'Portland Trail Blazers', SAC:'Sacramento Kings', SAS:'San Antonio Spurs',
+  TOR:'Toronto Raptors', UTA:'Utah Jazz', WAS:'Washington Wizards'
+}
+const $ = s => document.querySelector(s)
+const $$ = s => [...document.querySelectorAll(s)]
+const number = (n, digits=1) => n.toLocaleString('en-US', {maximumFractionDigits: digits})
+const signed = (n, digits=1) => n.toLocaleString('en-US', {maximumFractionDigits: digits, signDisplay:'exceptZero'}).replace('-', '−')
+const usd = n => n.toLocaleString('en-US',{style:'currency', currency:'USD',
+  maximumFractionDigits: Math.abs(n) < 0.0001 ? 7 : 4})
+const pct = n => number(n * 100) + '%'
+const sign = n => n < 0 ? 'neg' : n > 0 ? 'pos' : ''
+const day = text => Date.parse(text + 'T00:00:00Z') / 86400000
+const label = (n, long=false) => new Date(n * 86400000).toLocaleDateString('en-US',
+  {timeZone:'UTC', month:'short', day:'numeric', year:long ? 'numeric' : undefined})
+const paper = $('#scenario')
+const form = $('#quote')
+const search = $('.search input')
+let data, team, days = 7, sort = 'estimate', direction = -1, panel = 'games'
+let lastScenario
+const points = path => {
+  let total = 0
+  return path.map(row => ({x:day(row.date), y:total += row.move}))
+}
+const line = (p, x, y) => p.map((d,i) => (i ? 'L':'M')+x(d.x).toFixed(2)+' '+y(d.y).toFixed(2)).join(' ')
+
+function spark(t) {
+  const values = points(t.path)
+  const low = Math.min(0,...values.map(p => p.y))
+  const high = Math.max(0,...values.map(p => p.y))
+  const first = values[0].x
+  const x = n => 1 + 77*(n-first)/(day(data.through)-first || 1)
+  const y = n => 24 - 22*(n-low)/(high-low || 1)
+  return '<svg aria-hidden="true" width="80" height="26"><path d="M0 '+y(0)+'h80" stroke="#d1d7e3" stroke-dasharray="2 2"/>'+
+    '<path d="'+line(values,x,y)+'" fill="none" stroke="#5273cd" stroke-width="1.6" stroke-linejoin="round"/></svg>'
+}
+
+function board() {
+  const q = search.value.trim().toLowerCase()
+  const filtered = data.teams.filter(t => (names[t.code]+' '+t.code).toLowerCase().includes(q))
+  filtered.sort((a,b) => direction * (sort === 'name' ? names[a.code].localeCompare(names[b.code])
+    : a[days].estimate - b[days].estimate))
+  $('#count').textContent = filtered.length
+  $('#empty').hidden = filtered.length > 0
+  for (const b of $$('[data-sort]')) {
+    b.parentNode.removeAttribute('aria-sort')
+    if (b.dataset.sort === sort) b.parentNode.setAttribute('aria-sort', direction === 1 ? 'ascending':'descending')
+  }
+  $('#ranking').innerHTML = filtered.map(t => {
+    const active = t === team
+    return '<tr class="'+(active?'chosen':'')+'"><td><button data-team="'+t.code+'" aria-pressed="'+active+'">'+
+      '<span class="tag">'+t.code+'</span>'+names[t.code]+'</button></td><td class="tiny">'+spark(t)+'</td>'+
+      '<td class="'+sign(t[days].estimate)+'">'+signed(t[days].estimate)+'</td></tr>'
+  }).join('')
+}
+
+function graph() {
+  if (!data || $('#outlook').hidden) return
+  const forecast = team[days]
+  const width = $('#chart').clientWidth
+  if (width < 120) return
+  const height = width < 460 ? 213:250
+  const left=52, right=width-14, floor=height-35
+  const past = points(team.path), now = day(data.through), end = now + days
+  let total = team.total
+  const future = [{x:now,y:total}, ...forecast.fixtures.map(r=>({x:day(r.date),y:total+=r.change}))]
+  if (future.at(-1).x < end) future.push({x:end,y:total})
+  const lower = team.total + forecast.low, upper = team.total + forecast.high
+  const curve = [...past,...future].map(p => p.y)
+  const min = Math.min(0,...curve,lower), max = Math.max(0,...curve,upper)
+  const step = [25,50,100,200,250,400,500,750,1000,1500,2000,3000].find(s=>(max-min)/s<=4.4) || 5000
+  const low = Math.floor(min/step)*step, high = Math.ceil(max/step)*step || (low===0 ? step:0)
+  const x = n => left + (right-left)*(n-past[0].x)/(end-past[0].x)
+  const y = n => 13 + (floor-13)*(high-n)/(high-low)
+  let svg = '<svg role="img" aria-label="Cumulative game points through '+label(now)+' and estimated path to '+
+    signed(total)+' by '+label(end)+'. Exact values in History and Schedule." viewBox="0 0 '+width+' '+height+'">'
+  for(let n=low;n<=high;n+=step) {
+    svg += '<path d="M'+left+' '+y(n)+'H'+right+'" stroke="'+(n===0?'#acb6c7':'#e4e8f0')+'"/>'+
+      '<text x="'+(left-9)+'" y="'+(y(n)+4)+'" text-anchor="end">'+number(n)+'</text>'
+  }
+  const ticks=width<420?3:5
+  for(let i=0;i<ticks;i++) {
+    const n = Math.round(past[0].x+(end-past[0].x)*i/(ticks-1))
+    svg+='<text x="'+x(n)+'" y="'+(height-9)+'" text-anchor="'+(i===ticks-1?'end':i===0?'start':'middle')+'">'+label(n)+'</text>'
+  }
+  svg += '<path d="M'+x(now)+' 10V'+floor+'" stroke="#8494ac" stroke-dasharray="3 4"/>'+
+    '<path d="M'+right+' '+y(upper)+'V'+y(lower)+'m-6 0h12M'+(right-6)+' '+y(upper)+'h12" stroke="#7189c8" stroke-width="2" fill="none"/>'+
+    '<g stroke="#234ede" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round">'+
+    '<path d="'+line([...past,future[0]],x,y)+'"/><path d="'+line(future,x,y)+'" stroke-dasharray="5 5"/></g>'+
+    '<circle cx="'+x(now)+'" cy="'+y(team.total)+'" r="4.5" stroke="#fff" stroke-width="2" fill="#234ede"/>'+
+    '<circle cx="'+right+'" cy="'+y(total)+'" r="4" stroke="#234ede" stroke-width="2" fill="white"/></svg>'
+  $('#chart').innerHTML = svg
+}
+
+function table(headers,rows) {
+  return '<table><thead><tr>'+headers.map(h=>'<th scope="col">'+h+'</th>').join('')+
+    '</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
+}
+function inspect() {
+  for(const b of $$('[data-panel]')) b.setAttribute('aria-pressed',b.dataset.panel===panel)
+  const p = team[days], report=data.reports[days]
+  let body, info
+  if(panel==='games') {
+    body = p.fixtures.length ? table(['Date','Opponent','Site','Change'],
+      p.fixtures.map(g=>[label(day(g.date)), names[g.opp], ['Away','Neutral','Home'][g.venue+1],signed(g.change)]))
+      : '<p class="noGames">No scheduled games in this window.</p>'
+    info = 'Projected game points, rounded separately. The vertical bar indicates the estimated range for the end of the window.'
+  } else if(panel==='drivers') {
+    body = table(['Component','Per game','Season pts'],Object.entries(team.drivers)
+      .map(([k,v])=>[k,signed(v/team.path.length),signed(v)]))
+    info = 'Regular-season contributions over '+team.path.length+' games. Scoring reflects twice the final margin. <a href="https://github.com/nanu731/cme-nba-trading/blob/main/TEAMS.md">Compare volatility ↗</a>'
+  } else if(panel==='history') {
+    const path=points(team.path)
+    body = table(['Date','Opponent','Change','Total'],team.path.map((g,i)=>
+      [label(day(g.date)),g.opp,signed(g.move),signed(path[i].y)]).reverse())
+    info = 'Season sum begins at zero. Per-game standard deviation is '+number(team.sd)+' points.'
+  } else {
+    body = table(['Model','Change','Test RMSE'],report.models.map(m=>[
+      m.name+(m.name===report.selected?' · selected':''),signed(p.models[m.name]),number(m.rmse)]))
+    info = 'Test RMSE measures league-wide error in points. For '+team.code+', mean absolute error was '+number(p.mae)+' across '+report.blocks+' blocks. <a href="#backtest">View backtest</a>'
+  }
+  $('#panel').innerHTML = body+'<p class="note">'+info+'</p>'
+}
+
+function detail(){
+  const p=team[days]
+  $('#teamName').textContent=names[team.code]
+  $('#meta').textContent=team.code+'  ·  '+p.fixtures.length+' games  ·  '+label(day(data.start))+' – '+label(day(data.through)+days,true)
+  $('#stats').innerHTML='<div><small>Projected change</small><strong class="'+sign(p.estimate)+'">'+signed(p.estimate)+' <span>pts</span></strong></div>'+
+    '<div><small>Estimated 80% range</small><strong>'+signed(p.low,0)+' to '+signed(p.high,0)+'</strong></div>'+
+    '<div><small>Season to date</small><strong>'+signed(team.total)+'</strong></div>'
+  graph()
+  inspect()
+}
+
+function backtest() {
+  const r=data.reports[days]
+  const selected=r.models.find(m=>m.name===r.selected),flat=r.models.find(m=>m.name==='Flat')
+  $('#backtest').innerHTML='<div class="paper"><div><h2>Forecast errors in points</h2>'+
+    '<p>Selected by lowest 2024–25 validation error. The 2025–26 test covers '+r.n+' team forecasts in '+r.blocks+' complete '+days+'-day blocks.</p></div>'+
+    '<div class="scroll" tabindex="0" role="region" aria-label="Model comparison, scroll horizontally for all columns">'+
+    table(['Model','Validation RMSE','Test RMSE','Test MAE','Bias'],r.models.map(m=>[m.name,number(m.validation,2),number(m.rmse,2),number(m.mae,2),signed(m.bias,2)]))+
+    '</div><div><h3>'+r.selected+' reduced test RMSE by '+pct(1-selected.rmse/flat.rmse)+' versus no change</h3>'+
+    '<p>RMSE gives larger misses more weight. MAE is the average absolute miss. Positive bias indicates overestimation. Lower error is better.</p>'+
+    '<p>Flat assumes zero change. Form uses the previous 20 games. Adjusted estimates separate team and opponent effects. Paired uses their strength difference. Both regressions consider home court and rest.</p></div>'+
+    '<details><summary>Error by starting date</summary>'+table(['Start',r.selected,'Flat'],r.byStart.map(o=>[label(day(o.start),true),number(o.selected),number(o.flat)]))+'</details></div>'+
+    '<div class="paper"><div><h2>'+pct(r.coverage)+' within the 80% range</h2><p>Active teams only · '+pct(r.activeCoverage)+' across '+r.byCount.filter(x=>x.games>0).reduce((sum,x)=>sum+x.n,0)+' forecasts.</p><p>Ranges use the middle 80% of validation errors, scaled by game count. Opponents share games and teams recur across blocks.</p></div>'+
+    '<details><summary>Coverage by game count</summary>'+table(['Games','Forecasts','Within range'],r.byCount.map(o=>[o.games,o.n,pct(o.coverage)]))+'</details>'+
+    '<div><h3>Trading returns unavailable</h3><p>Zero matched contract replays. We lack permitted quotes and corresponding final settlements.</p>'+
+    '<p>The study uses revised boxes and the realized schedule. Cup matchups and postponements may have been unknown at the time. Game forecasts exclude playoffs and title awards.</p>'+
+    '<p><a href="https://github.com/nanu731/cme-nba-trading/blob/main/STUDY.md">Read the evidence and limits ↗</a></p></div></div>'
+  $('#backtest tbody').rows[r.models.indexOf(selected)].className='highlight'
+}
+
+function refresh(){
+  const test = location.hash==='#backtest'
+  if (paper.open) paper.close()
+  $('#outlook').hidden=test
+  $('#backtest').hidden=!test
+  $('#title').textContent=test?'Forecast backtest':'Team outlook'
+  $('#caption').textContent=test?'Basketball forecast accuracy · No trading returns':
+    'Retrospective snapshot through '+label(day(data.through),true)+'  ·  No live prices'
+  for (const a of $$('nav a')) {
+    if(a.hash===(test?'#backtest':'#outlook')) a.setAttribute('aria-current','page')
+    else a.removeAttribute('aria-current')
+  }
+  for(const b of $$('[data-days]')) b.setAttribute('aria-pressed',+b.dataset.days===days)
+  if(test) backtest()
+  else {board(); detail()}
+}
+
+function describeScenario(){
+  const model=form.elements.mode.value==='model'
+  $('#target').textContent=team.code+' · '+(model ?
+    'Apply '+signed(team[days].estimate)+' game points to the level through '+label(day(data.through),true)+'. This retrospective '+days+'-day window has no corresponding listed expiry.' :
+    'Enter your own expected final level and a bid and ask for the same expiry. The game model is excluded.')
+  $('#anchor').textContent=model?'Starting level (pts)':'Expected fixing (pts)'
+  $('#result').textContent=''
+}
+function priceTest(event) {
+  event.preventDefault()
+  const values=new FormData(form)
+  const model=values.get('mode')==='model'
+  const p=team[days], base=Number(values.get('anchor'))
+  try {
+    const calc = delta => price({size:values.get('size'),fair:base+delta,
+      bid:Number(values.get('bid')),ask:Number(values.get('ask')),
+      fee:Number(values.get('fee')),slip:Number(values.get('slip'))})
+    const mid=calc(model?p.estimate:0)
+    const low=model?calc(p.low):null,high=model?calc(p.high):null
+    const side = (key,title) => '<div><small>'+title+' net</small><b class="'+sign(mid[key])+'">'+usd(mid[key])+'</b>'+
+      (model?'<br>'+usd(Math.min(low[key],high[key]))+' to '+usd(Math.max(low[key],high[key])):'')+'</div>'
+    const best=mid.long>0?'long':mid.short>0?'short':null
+    $('#result').innerHTML='<div class="outputs">'+side('long','Long')+side('short','Short')+'</div>'+
+      (best?'Only the '+best+' estimate clears costs.':'Neither estimate clears costs.')+
+      ' Positive estimates require an ask at or below '+number(Math.ceil(mid.buyBelow)-1,0)+
+      ' or a bid at or above '+number(Math.floor(mid.sellAbove)+1,0)+' pts.'+
+      (model?' Ranges reflect game uncertainty only. No listed expiry matches.':' Based entirely on the entered estimate.')
+  } catch(error) { $('#result').textContent=error.message }
+}
+function listen(){
+  $('#check').onclick=()=>{
+    const key=team.code+days
+    if(lastScenario!==key) {form.reset();lastScenario=key}
+    describeScenario()
+    paper.showModal()
+  }
+  $('#close').onclick=()=>paper.close()
+  form.onsubmit=priceTest
+  form.oninput=()=>{$('#result').textContent=''}
+  form.elements.mode.onchange=()=>{
+    for(const name of ['anchor','ask','bid']) form.elements[name].value=''
+    describeScenario()
+  }
+  form.elements.size.onchange=()=>{form.elements.fee.value=''}
+  for (const b of $$('[data-days]')) b.onclick=()=>{
+    days=+b.dataset.days
+    refresh()
+    if(!$('#outlook').hidden) $('.scroll').scrollTop=0
+  }
+  for (const b of $$('[data-panel]')) b.onclick=()=>{panel=b.dataset.panel;inspect()}
+  for (const b of $$('[data-sort]')) b.onclick=()=>{
+    const key=b.dataset.sort
+    direction=sort===key?-direction:key==='name'?1:-1
+    sort=key
+    board()
+    $('.scroll').scrollTop=0
+  }
+  search.oninput=()=>{board();$('.scroll').scrollTop=0}
+  $('#empty button').onclick=()=>{search.value='';board();search.focus()}
+  $('#ranking').onclick=e=>{
+    const b=e.target.closest('[data-team]')
+    if(!b) return
+    team=data.teams.find(t=>t.code===b.dataset.team)
+    for(const button of $$('[data-team]')) {
+      button.setAttribute('aria-pressed',button===b)
+      button.closest('tr').classList.toggle('chosen',button===b)
+    }
+    detail()
+    if(window.matchMedia('(max-width:820px)').matches){
+      $('#teamName').focus({preventScroll:true})
+      $('.detail').scrollIntoView()
+    }
+  }
+  window.onhashchange=()=>{
+    if(location.hash==='#board') {
+      if($('#outlook').hidden) refresh()
+      $('#board').scrollIntoView()
+      return
+    }
+    refresh()
+    $('#title').focus({preventScroll:true})
+    window.scrollTo(0,0)
+  }
+  new ResizeObserver(graph).observe($('#chart'))
+}
+
+async function load(){
+  try {
+    const response=await fetch('study.json')
+    if(!response.ok) throw new Error('Study unavailable')
+    data=await response.json()
+    if (data.teams.length!==30 || new Set(data.teams.map(t=>t.code)).size!==30 ||
+        data.teams.some(t=>!Object.hasOwn(names,t.code) || !t.path.length ||
+          ![7,28].every(n=>[t[n].estimate,t[n].low,t[n].high].every(Number.isFinite) &&
+            t[n].low<=t[n].high && Array.isArray(t[n].fixtures)))) throw new Error('Incomplete study')
+    team=data.teams.reduce((best,t)=>t[days].estimate>best[days].estimate?t:best)
+    $('#desk').hidden=false
+    refresh()
+    listen()
+    $('#load').hidden=true
+  } catch {
+    $('#desk').hidden=true
+    $('#load').innerHTML='Could not load the complete study. <a href="">Retry</a> or <a href="https://github.com/nanu731/cme-nba-trading/blob/main/STUDY.md">open the written results</a>.'
+  }
+}
+load()

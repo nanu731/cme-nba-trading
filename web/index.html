@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#f7f8fa">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare all 30 NBA teams’ projected contributions to futures benchmarks and check the historical forecast errors. Research only.">
+  <title>Courtline · NBA futures research</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to outlook</a>
+  <header><div class="container bar">
+    <a class="logo" href="#outlook"><img src="mark.svg" width="32" height="32" alt="">Courtline</a>
+    <nav aria-label="Sections">
+      <a href="#outlook">Team outlook</a><a href="#backtest">Backtest</a>
+      <a href="https://github.com/nanu731/cme-nba-trading/blob/main/MARKETS.md">Research <span aria-hidden="true">↗</span></a>
+    </nav>
+    <span class="mode">Research only</span>
+  </div></header>
+  <main class="container" id="main">
+    <noscript>This desk needs JavaScript. <a href="https://github.com/nanu731/cme-nba-trading">Read the study and check the results.</a></noscript>
+    <p id="load" role="status">Loading the basketball study…</p>
+    <div id="desk" hidden>
+      <div class="heading">
+        <div>
+          <p class="kicker">NBA futures research</p>
+          <h1 id="title" tabindex="-1">Team outlook</h1>
+          <p class="sub" id="caption"></p>
+        </div>
+        <div class="switch" role="group" aria-label="Forecast window">
+          <button data-days="7">7 days</button><button data-days="28">28 days</button>
+        </div>
+      </div>
+      <div id="outlook" class="workspace">
+        <section aria-label="Compare teams" class="paper board" id="board">
+          <div class="toolbar">
+            <h2>Teams <span id="count"></span></h2>
+            <label class="search">
+              <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
+              <input type="search" autocomplete="off" name="search" aria-label="Search by team, city or code" placeholder="Find a team…">
+            </label>
+          </div>
+          <div class="scroll" tabindex="0" role="region" aria-label="Team ranking, scroll for more">
+            <table><thead><tr>
+              <th><button data-sort="name">Team</button></th>
+              <th class="tiny">Season trend</th>
+              <th><button data-sort="estimate">Change</button></th>
+            </tr></thead><tbody id="ranking"></tbody></table>
+            <p id="empty" hidden>No match. Search another team or <button type="button">clear search</button>.</p>
+          </div>
+          <p class="footnote">Projected change in points. Trends show cumulative regular-season contributions on individual scales.</p>
+        </section>
+        <section class="paper detail" aria-labelledby="teamName">
+          <div class="summary">
+            <div class="identity">
+              <div>
+                <a class="mobile" href="#board">Choose a team ↓</a>
+                <h2 id="teamName" tabindex="-1"></h2>
+                <p id="meta"></p>
+              </div>
+              <button class="primary" id="check">Test a price <span aria-hidden="true">↗</span></button>
+            </div>
+            <div class="stats" id="stats" aria-live="polite"></div>
+            <figure>
+              <div id="chart"></div>
+              <figcaption><span>Game contributions</span><span>Projection</span><span>80% range at end</span></figcaption>
+            </figure>
+            <p class="note">Game points only. Excludes Cup final, title and qualification bonuses. These estimates are independent of official index levels and futures prices.</p>
+          </div>
+          <div id="options" role="group" aria-label="Inspect selected team">
+            <button data-panel="games">Schedule</button>
+            <button data-panel="drivers">Drivers</button>
+            <button data-panel="models">Models</button>
+            <button data-panel="history">History</button>
+          </div>
+          <div id="panel"></div>
+        </section>
+      </div>
+      <section id="backtest" hidden></section>
+    </div>
+  </main>
+  <footer class="container">
+    <span>Independent study · No orders or live quotes</span>
+    <a href="https://github.com/sportsdataverse/sportsdataverse-data">Adapted SportsDataverse data (CC BY 4.0)</a>
+    <a href="https://github.com/nanu731/cme-nba-trading">Code &amp; methods ↗</a>
+  </footer>
+  <dialog id="scenario" aria-labelledby="scenarioTitle">
+    <div class="identity"><h2 id="scenarioTitle">Test a price</h2><button id="close" aria-label="Close price test">×</button></div>
+    <p id="target"></p>
+    <p class="note">Hypothetical settlement using a frozen forecast. Enter only values you may use. Inputs stay in this tab. No orders.</p>
+    <form id="quote" autocomplete="off">
+      <label class="wide">Scenario<select name="mode"><option value="model">Game projection · hypothetical horizon</option><option value="own">My estimate for a specific fixing</option></select></label>
+      <label>Contract size<select name="size"><option value="micro">Micro · $0.10/pt</option><option value="standard">Standard · $10/pt</option></select></label>
+      <label><span id="anchor">Starting level (pts)</span><input type="number" step="0.01" inputmode="decimal" name="anchor" required></label>
+      <label>Bid (pts)<input type="number" step="1" inputmode="decimal" name="bid" required></label>
+      <label>Ask (pts)<input type="number" step="1" inputmode="decimal" name="ask" required></label>
+      <label>All-in fees ($)<input type="number" min="0.01" step="0.01" inputmode="decimal" name="fee" required></label>
+      <label>Total slippage (pts)<input type="number" min="0" step="0.01" inputmode="decimal" name="slip" required></label>
+      <button class="primary">Calculate net value</button>
+    </form>
+    <div id="result" role="status"></div>
+    <p class="note">Use total entry and settlement costs per contract. Actual expiry, publication delays and margin can change outcomes. Futures losses can exceed deposits.</p>
+  </dialog>
+</body>
+</html>
