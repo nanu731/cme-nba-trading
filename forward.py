@@ -127,12 +127,8 @@ def evaluate(days, folder):
 
     fixtures = [r for r in rows("nba_schedule_2027.csv") if REST_DAY <= r["game_date"] < end(days)]
     # Use the existing final-box checks for these dates only. Never refresh training inputs.
-    original = ingest.CUTOFF
-    try:
-        ingest.CUTOFF = (START + timedelta(days=days - 1)).isoformat()
-        games = ingest.normalize(fixtures, rows("team_box_2027.csv"))
-    finally:
-        ingest.CUTOFF = original
+    through = (START + timedelta(days=days - 1)).isoformat()
+    games = ingest.normalize(fixtures, rows("team_box_2027.csv"), through=through)
     return dict(score(frozen, games, days), observations=hashes)
 
 

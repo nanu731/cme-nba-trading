@@ -89,7 +89,7 @@ def box(row, game, side, totals=None):
                 stl=count("steals"), tov=tov)
 
 
-def normalize(schedule, boxes, replacements=()):
+def normalize(schedule, boxes, replacements=(), *, through=None):
     """Join a season by game ID and side, keeping finals through the cutoff date."""
     rows = defaultdict(list)
     for row in boxes:
@@ -116,7 +116,7 @@ def normalize(schedule, boxes, replacements=()):
         game = dict(date=date, season=season, home=team(g["home_abbreviation"]),
                     away=team(g["away_abbreviation"]), neutral=g["neutral_site"] == "true",
                     h=None, a=None)
-        if date <= CUTOFF:
+        if date <= (through or CUTOFF):
             if g["status_type_name"] != "STATUS_FINAL" or g["status_type_completed"] != "true":
                 raise ValueError(f"Missing final for {gid}")
             source_id, expected_date, totals = REPLACEMENTS.get(gid, (gid, date, None))
