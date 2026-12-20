@@ -5,18 +5,24 @@ const study = require('./web/study.json')
 const url = process.argv[2] || 'http://127.0.0.1:8739/'
 
 async function run() {
+  const {names,logoURL}=await import('./web/logos.mjs')
   const browser = await chromium.launch({channel:'chrome'})
   try {
     const page = await browser.newPage({viewport:{width:1390,height:950}})
     page.setDefaultTimeout(3500)
     const errors = []
     page.on('pageerror',e => errors.push(e.message))
-    let faviconAborts=0
+    let faviconAborts=0,logoAborts=0
+    const decodedLogos=new Set()
     page.on('requestfailed',r => {
       // Chrome requests the favicon again on hash changes and can cancel it on
       // the next navigation. Check the actual logo image on both pages below.
       if (r.resourceType()==='other' && new URL(r.url()).pathname==='/mark.svg' &&
           r.failure()?.errorText==='net::ERR_ABORTED') faviconAborts++
+      // Playwright routing disables cache. Count only repeat requests canceled
+      // after this exact team image was verified and decoded in this browser.
+      else if (r.resourceType()==='image' && decodedLogos.has(r.url()) &&
+          r.failure()?.errorText==='net::ERR_ABORTED') logoAborts++
       else errors.push([r.url(),r.resourceType(),r.failure()?.errorText])
     })
     page.on('response',r => { if (r.status() >= 400) errors.push(r.url()) })
@@ -27,6 +33,20 @@ async function run() {
     const find = selector=>page.locator(selector)
     await find('.logo img').evaluate(img=>img.decode())
     await find('#daily tbody').waitFor()
+    const logos=await find('#daily tbody .teamLogo').evaluateAll(async images=>{
+      // Explicitly exercise lazy images in rows beyond the initial viewport.
+      images.forEach(img=>img.loading='eager')
+      await Promise.all(images.map(img=>img.decode()))
+      return images.map(img=>[img.closest('button').dataset.trendTeam,img.src,img.naturalWidth,img.alt])
+    })
+    assert.equal(new Set(logos.map(row=>row[1])).size,30)
+    for (const [code,src,width,alt] of logos) {
+      assert.equal(src,logoURL(code))
+      assert(width>=64)
+      assert.equal(alt,'')
+      decodedLogos.add(src)
+      assert.equal(await find('[data-trend-team="'+code+'"]').getAttribute('aria-label'),'Chart '+names[code])
+    }
     if (daily.paper.reason==='no_entitlement') {
       assert.match(await find('#daily').innerText(),/30 missing quotes/)
       assert.match(await find('#daily').innerText(),/0 fills/)
@@ -40,7 +60,7 @@ async function run() {
       const ranked=[...daily.teams].sort((a,b)=>b[horizon].estimate-a[horizon].estimate)
       rows.forEach(([name,games,change,range],index)=>{
         const t=ranked[index], p=t[horizon]
-        assert(name.startsWith(t.code))
+        assert.equal(name,names[t.code])
         assert.equal(+games,p.games)
         assert(Math.abs(parseFloat(change.replace('−','-').replace(',',''))-p.estimate)<0.051)
         assert.deepEqual(range.split(' to ').map(v=>Number(v.replace('−','-').replace(',',''))),
@@ -53,8 +73,8 @@ async function run() {
       const differences=await find('.comparing tbody tr').evaluateAll(rows=>rows.map(tr=>Array.from(tr.cells,c=>c.textContent)))
       assert.equal(differences.length,30)
       let previous=Infinity
-      for (const [code,paired,adjusted,gap,form,drift] of differences) {
-        const p=daily.teams.find(t=>t.code===code)[horizon]
+      for (const [name,paired,adjusted,gap,form,drift] of differences) {
+        const p=daily.teams.find(t=>names[t.code]===name)[horizon]
         const expected=p.estimate-p.benchmarks.Adjusted
         assert(Math.abs(expected)<=previous)
         previous=Math.abs(expected)
@@ -81,7 +101,7 @@ async function run() {
       rows.forEach(([team,base,regular,cup,estimate,status],i)=>{
         const r=expected[i]
         assert.deepEqual(Object.keys(r).sort(),['code','cup','estimate','regular','status'])
-        assert(team.startsWith(r.code))
+        assert.equal(team,names[r.code])
         assert.equal(status,labels[r.status])
         assert.deepEqual([base,regular,cup,estimate].map(s=>Number(s.replace('−','-').replaceAll(',',''))),
           [7500,r.regular,r.cup,7500+r.regular+r.cup])
@@ -94,9 +114,9 @@ async function run() {
         assert.match(await find('#checkCoverage').innerText(),/Awaiting publication/)
     }
     await find('[data-check-sort=code]').press('Enter')
-    assert.equal(await find('#checkRows .tag').first().innerText(),'ATL')
+    assert.equal(await find('#checkRows .fullName').first().innerText(),names.ATL)
     await find('[data-check-sort=code]').click()
-    assert.equal(await find('#checkRows .tag').first().innerText(),'WAS')
+    assert.equal(await find('#checkRows .fullName').first().innerText(),names.WAS)
     await find('nav a[href="#calendar"]').click()
     if (Date.parse(daily.lastRegularGame)-Date.parse(daily.start)>=2*86400000) {
       await find('#calBoard tbody').waitFor()
@@ -130,7 +150,7 @@ async function run() {
       for(const team of study.teams) {
         await find('[data-team="'+team.code+'"]').click()
         const projection=team[horizon]
-        assert.match(await find('#meta').innerText(),new RegExp('^'+team.code))
+        assert.equal(await find('#teamName').innerText(),names[team.code])
         assert.equal(await find('#panel tbody tr').count(),projection.fixtures.length)
         const shown=await find('#stats strong').first().innerText()
         assert(Math.abs(parseFloat(shown.replace('−','-').replace(',',''))-projection.estimate)<0.051)
@@ -206,6 +226,15 @@ async function run() {
       }
     }
     await page.setViewportSize({width:390,height:845})
+    // A failed team mark must reveal the name in compact layouts.
+    await find('nav a[href="#daily"]').click()
+    const mark=find('[data-trend-team="BOS"]')
+    await mark.waitFor()
+    await mark.locator('img').dispatchEvent('error')
+    assert(await mark.locator('img').isHidden())
+    assert.equal(await mark.innerText(),names.BOS)
+    assert(await mark.locator('.fullName').evaluate(el=>el.clientWidth>1))
+    await find('nav a[href="#outlook"]').click()
     await find('a[href="#board"]').click()
     await find('nav a[href="#backtest"]').click()
     await find('#backtest').waitFor()
@@ -259,7 +288,8 @@ async function run() {
     await find('#load a').first().waitFor()
     assert(await find('#desk').isHidden())
     if (faviconAborts) console.log('Chrome canceled favicon reloads during navigation',faviconAborts)
-    console.log('OK · '+checks.days.length*30+' index estimates, 60 daily and 60 archived projections, benchmarks, influence, calendar, spread costs, paper status, stale dates, filtering, panels, keyboard, prices, 5 widths, navigation, unavailable data')
+    if (logoAborts) console.log('Chrome canceled repeated logo loads during navigation',logoAborts)
+    console.log('OK · 30 team logos and fallback, '+checks.days.length*30+' index estimates, 60 daily and 60 archived projections, benchmarks, influence, calendar, spread costs, paper status, stale dates, filtering, panels, keyboard, prices, 5 widths, navigation, unavailable data')
   } finally { await browser.close() }
 }
 run().catch(error=>{console.error(error);process.exitCode=1})

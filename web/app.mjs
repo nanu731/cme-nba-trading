@@ -1,14 +1,21 @@
 import { price, calendar, spreadPrice } from './pricing.mjs'
+import { names, logoURL } from './logos.mjs'
 
-const names = {
-  ATL:'Atlanta Hawks', BOS:'Boston Celtics', BKN:'Brooklyn Nets', CHA:'Charlotte Hornets',
-  CHI:'Chicago Bulls', CLE:'Cleveland Cavaliers', DAL:'Dallas Mavericks', DEN:'Denver Nuggets',
-  DET:'Detroit Pistons', GSW:'Golden State Warriors', HOU:'Houston Rockets', IND:'Indiana Pacers',
-  LAC:'LA Clippers', LAL:'Los Angeles Lakers', MEM:'Memphis Grizzlies', MIA:'Miami Heat',
-  MIL:'Milwaukee Bucks', MIN:'Minnesota Timberwolves', NOP:'New Orleans Pelicans',
-  NYK:'New York Knicks', OKC:'Oklahoma City Thunder', ORL:'Orlando Magic', PHI:'Philadelphia 76ers',
-  PHX:'Phoenix Suns', POR:'Portland Trail Blazers', SAC:'Sacramento Kings', SAS:'San Antonio Spurs',
-  TOR:'Toronto Raptors', UTA:'Utah Jazz', WAS:'Washington Wizards'
+// Names stay in the accessibility tree even when a narrow table shows only logos.
+document.addEventListener('error',event=>{
+  if(event.target.matches?.('img.teamLogo')) event.target.hidden=true
+},true)
+function club(code) {
+  if (!Object.hasOwn(names,code)) return 'Unknown team'
+  return '<span class="club" title="'+names[code]+'" translate="no">'+
+    '<img class="teamLogo" alt="" width="32" height="32" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="'+logoURL(code)+'">'+
+    '<span class="fullName">'+names[code]+'</span></span>'
+}
+function trendButton(code) {
+  const board=$('#trendBoard')
+  if (!board) return club(code)
+  const unavailable=board.hidden?' disabled':''
+  return '<button type="button" data-trend-team="'+code+'" aria-label="Chart '+names[code]+'"'+unavailable+'>'+club(code)+'</button>'
 }
 const $ = s => document.querySelector(s)
 const $$ = s => [...document.querySelectorAll(s)]
@@ -58,7 +65,7 @@ function board() {
   $('#ranking').innerHTML = filtered.map(t => {
     const active = t === team
     return '<tr class="'+(active?'chosen':'')+'"><td><button data-team="'+t.code+'" aria-pressed="'+active+'">'+
-      '<span class="tag">'+t.code+'</span>'+names[t.code]+'</button></td><td class="tiny">'+spark(t)+'</td>'+
+      club(t.code)+'</button></td><td class="tiny">'+spark(t)+'</td>'+
       '<td class="'+sign(t[days].estimate)+'">'+signed(t[days].estimate)+'</td></tr>'
   }).join('')
 }
@@ -111,7 +118,7 @@ function inspect() {
   let body, info
   if(panel==='games') {
     body = p.fixtures.length ? table(['Date','Opponent','Site','Change'],
-      p.fixtures.map(g=>[label(day(g.date)), names[g.opp], ['Away','Neutral','Home'][g.venue+1],signed(g.change)]))
+      p.fixtures.map(g=>[label(day(g.date)), club(g.opp), ['Away','Neutral','Home'][g.venue+1],signed(g.change)]))
       : '<p class="noGames">No scheduled games in this window.</p>'
     info = 'Projected game points, rounded separately. The vertical bar indicates the estimated range for the end of the window.'
   } else if(panel==='drivers') {
@@ -121,20 +128,20 @@ function inspect() {
   } else if(panel==='history') {
     const path=points(team.path)
     body = table(['Date','Opponent','Change','Total'],team.path.map((g,i)=>
-      [label(day(g.date)),g.opp,signed(g.move),signed(path[i].y)]).reverse())
+      [label(day(g.date)),club(g.opp),signed(g.move),signed(path[i].y)]).reverse())
     info = 'Season sum begins at zero. Per-game standard deviation is '+number(team.sd)+' points.'
   } else {
     body = table(['Model','Change','Test RMSE'],report.models.map(m=>[
       m.name+(m.name===report.selected?' · selected':''),signed(p.models[m.name]),number(m.rmse)]))
-    info = 'Test RMSE measures league-wide error in points. For '+team.code+', mean absolute error was '+number(p.mae)+' across '+report.blocks+' blocks. <a href="#backtest">View backtest</a>'
+    info = 'Test RMSE measures league-wide error in points. For '+names[team.code]+', mean absolute error was '+number(p.mae)+' across '+report.blocks+' blocks. <a href="#backtest">View backtest</a>'
   }
   $('#panel').innerHTML = body+'<p class="note">'+info+'</p>'
 }
 
 function detail(){
   const p=team[days]
-  $('#teamName').textContent=names[team.code]
-  $('#meta').textContent=team.code+'  ·  '+p.fixtures.length+' games  ·  '+label(day(data.start))+' – '+label(day(data.through)+days,true)
+  $('#teamName').innerHTML=club(team.code)
+  $('#meta').textContent=p.fixtures.length+' games  ·  '+label(day(data.start))+' – '+label(day(data.through)+days,true)
   $('#stats').innerHTML='<div><small>Projected change</small><strong class="'+sign(p.estimate)+'">'+signed(p.estimate)+' <span>pts</span></strong></div>'+
     '<div><small>Estimated 80% range</small><strong>'+signed(p.low,0)+' to '+signed(p.high,0)+'</strong></div>'+
     '<div><small>Season to date</small><strong>'+signed(team.total)+'</strong></div>'
@@ -164,7 +171,7 @@ function robustness(report) {
         label(day(r.start),true),signed(r.difference,0),signed(r.gainWithout,2)]))+
       '<p>Average squared error gap for each team across all '+report.blocks+' blocks, largest absolute differences first.</p>'+
       table(['Team','MSE gap (pts²)'],[...detail.teams].sort((a,b)=>Math.abs(b.difference)-Math.abs(a.difference))
-      .map(t=>[names[t.code],signed(t.difference,0)]))+'</details>'
+      .map(t=>[club(t.code),signed(t.difference,0)]))+'</details>'
   }
   return '<div><h3>Does the benchmark matter?</h3>'+
     '<p>Drift multiplies each team’s schedule by the historical league average per game, weighted toward recent games. Each win means Paired had lower error for one full block of 30 teams.</p></div>'+
@@ -208,7 +215,7 @@ function forwardTest() {
     '<p>Earliest check · '+label(day(window.endExclusive),true)+' Eastern, once all final boxes are available.</p></div>'+
     '<div class="scroll" tabindex="0" role="region" aria-label="Forward estimates, scroll for all teams">'+
     table(['Team','Games','Change','80% range'],rows.map(([code,r])=>[
-      names[code],r.games,'<strong class="'+sign(r.estimate)+'">'+signed(r.estimate)+'</strong>',
+      club(code),r.games,'<strong class="'+sign(r.estimate)+'">'+signed(r.estimate)+'</strong>',
       signed(r.low,0)+' to '+signed(r.high,0)]))+'</div>'
 }
 const eastern = new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'})
@@ -239,6 +246,7 @@ function completeDaily(d) {
 }
 
 function dailyForecast(){
+  document.dispatchEvent(new CustomEvent('courtline:forecast',{detail:{daily,days}}))
   if (!daily) {
     $('#daily').innerHTML='<p class="paper ahead">Daily forecasts unavailable. <a href="./">Retry</a>, <a href="#checks">view index checks</a> or <a href="#outlook">open the archive</a>.</p>'
     return
@@ -255,11 +263,11 @@ function dailyForecast(){
   const comparison=comparing?table(['Team','Paired','Adjusted','Gap','Form','Drift'],
     rows.sort((a,b)=>Math.abs(gap(b))-Math.abs(gap(a))).map(t=>{
       const {estimate,benchmarks:b}=t[days]
-      return ['<span title="'+names[t.code]+'">'+t.code+'</span>',signed(estimate),signed(b.Adjusted),
+      return [trendButton(t.code),signed(estimate),signed(b.Adjusted),
         '<strong>'+signed(gap(t))+'</strong>',signed(b.Form),signed(b.Drift)]
     })):table(['Team','Games','Change','80% range','Change relative to zero'],rows.map(t=>{
     const p=t[days]
-    return ['<span class="tag">'+t.code+'</span><span class="fullName">'+names[t.code]+'</span>',p.games,
+    return [trendButton(t.code),p.games,
       '<strong class="'+sign(p.estimate)+'">'+signed(p.estimate)+'</strong>',signed(p.low,0)+' to '+signed(p.high,0),
       '<svg aria-hidden="true" width="172" height="18"><path d="M86 0v18" stroke="#8494ac"/>'+
       '<path d="M'+x(p.low)+' 9H'+x(p.high)+'" stroke="#adc0f5" stroke-width="5" stroke-linecap="round"/>'+
@@ -339,7 +347,7 @@ async function loadChecks(){
       label(day(central.format(checked)),true)+' at '+centralTime.format(checked)+' CT'
     $('#checkRisk').hidden=!methodReview
     $('#qualificationRisk').hidden=date!=='2027-04-11'
-    const value=r=>key==='status'?inputLabels[r.status]:r[key]
+    const value=r=>key==='status'?inputLabels[r.status]:key==='code'?names[r.code]:r[key]
     const sorted=[...rows].sort((a,b)=>order*(typeof value(a)==='string'?
       value(a).localeCompare(value(b)):value(a)-value(b)) || a.code.localeCompare(b.code))
     for (const b of $$('[data-check-sort]')) {
@@ -347,7 +355,7 @@ async function loadChecks(){
       if (b.dataset.checkSort===key) b.parentNode.setAttribute('aria-sort',order===1?'ascending':'descending')
     }
     $('#checkRows').innerHTML=sorted.map(r=>
-      '<tr><td><span class="tag">'+r.code+'</span><span class="fullName">'+names[r.code]+'</span></td>'+
+      '<tr><td>'+club(r.code)+'</td>'+
       '<td>7,500</td><td>'+signed(r.regular)+'</td><td>'+signed(r.cup)+'</td>'+
       '<td><strong>'+number(r.estimate)+'</strong></td><td data-status="'+r.status+'">'+inputLabels[r.status]+'</td></tr>'
     ).join('')
@@ -396,7 +404,7 @@ function showCalendar() {
       stat('Added',r.extra,r.later.length)
     const fixtures=[...r.early,...r.later]
     $('#calGames').innerHTML=fixtures.length?table(['Game','Opponent','Window','Points'],fixtures.map(f=>[
-      label(day(f.date)),['at ','neutral · ','vs '][f.venue+1]+f.opp,
+      label(day(f.date)),['at ','neutral · ','vs '][f.venue+1]+club(f.opp),
       f.date<near.value?'Both':'Later only',signed(f.change,2)])):
       '<p class="footnote">No games scheduled before either date.</p>'
     pair.onsubmit=e=>{
@@ -421,8 +429,7 @@ function showCalendar() {
     $('#counts').textContent=subject(count(1))+' one game before the earlier fixing. '+
       subject(count(0))+' none. Select a team to inspect its games.'
     $('#calBoard').innerHTML=table(['Team','Earlier','Later','Added'],rows.map(r=>[
-      '<button data-club="'+r.code+'" aria-label="'+names[r.code]+'">'+r.code+
-      '<span class="fullName"> · '+names[r.code]+'</span></button>',signed(r.first),signed(r.last),
+      '<button data-club="'+r.code+'">'+club(r.code)+'</button>',signed(r.first),signed(r.last),
       '<strong class="'+sign(r.extra)+'">'+signed(r.extra)+'</strong>']))
     $('#calBoard').scrollTop=0
     selectTeam()
@@ -482,7 +489,7 @@ function describeScenario(){
   fixing.min=labelISO(day(data.start)+1)
   fixing.max=labelISO(day(data.start)+days)
   const warning = 'Assume every scheduled game before the fixing enters on time. Use a starting level through '+label(day(data.through),true)+'. Verify listing and rule changes separately.'
-  $('#target').textContent=team.code+' · '+(mode==='date'?warning:model?
+  $('#target').textContent=names[team.code]+' · '+(mode==='date'?warning:model?
     'Apply '+signed(team[days].estimate)+' game points to the level through '+label(day(data.through),true)+'. This retrospective '+days+'-day window has no corresponding listed expiry.' :
     'Enter your own expected final level and a bid and ask for the same expiry. The game model is excluded.')
   $('#anchor').textContent=model?'Starting level (pts)':'Expected fixing (pts)'

@@ -75,14 +75,23 @@ thead {position:sticky;top:0;z-index:1}
 #ranking button:after {content:"";position:absolute;inset:0}
 #ranking button[aria-pressed=true] {color:#1439b1;font-weight:600}
 #ranking td:last-child {font-weight:600}
-.tag {font:600 11px/1 ui-monospace,monospace;letter-spacing:.3px;border:1px solid var(--line);background:#fff;color:#47536b;padding:6px 5px;border-radius:5px}
-.chosen .tag {background:var(--blue);border-color:var(--blue);color:white}
+.club {display:inline-flex;align-items:center;vertical-align:middle;gap:10px;text-align:left;white-space:normal}
+.club .teamLogo {flex:none;object-fit:contain}
+.club .fullName {overflow-wrap:anywhere}
+#teamName .teamLogo {width:40px;height:40px}
+#calGames .teamLogo,#panel .teamLogo {width:26px;height:26px}
+[data-trend-team] {min-height:46px;min-width:44px;text-align:left}
+[data-trend-team]:disabled {cursor:default}
+[data-trend-team]:enabled:hover,[data-trend-team]:focus-visible,[data-club]:hover {color:var(--blue);text-decoration:underline;text-underline-offset:3px}
+#daily tbody td:first-child {padding-block:0}
+#checkRows td,#forward td {padding-block:9px}
 .tiny {text-align:center}
 .tiny svg {vertical-align:middle}
 .pos {color:var(--green)}
 .neg {color:var(--red)}
 .footnote {font-size:12px;padding:15px 21px;border-top:1px solid var(--line)}
 #empty,#load, noscript {display:block;padding:30px 22px;line-height:1.5}
+#load:not(:has(a)) {min-height:100svh}
 #empty button {color:var(--blue);text-decoration:underline}
 .summary {padding:26px 29px 18px}
 #teamName {font-size:clamp(23px,2vw,32px);letter-spacing:-.04em;text-wrap:balance}
@@ -210,7 +219,6 @@ form button {grid-column:1/-1}
 #forward .scroll {max-height:none}
 #forward td:last-child {white-space:nowrap}
 #daily {display:grid;grid-template-columns:minmax(0,2.4fr) minmax(285px,1fr);gap:20px;align-items:start}
-:is(#daily,#checks) .tag {display:inline-block;margin-right:10px}
 :is(#daily,#checks) td {white-space:nowrap}
 #daily svg {vertical-align:middle}
 #daily :is(td,th):last-child {text-align:center}
@@ -229,8 +237,11 @@ form button {grid-column:1/-1}
   #daily .footnote {padding:12px 16px}
 }
 @media(max-width:590px) {
-  #daily .fullName {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  #daily .tag {margin:0}
+  :is(#daily,#calBoard,#calGames,#panel,#forward) .teamLogo:not([hidden]) + .fullName {
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)
+  }
+  #calGames .club,#panel .club {gap:0}
+  [data-trend-team] {text-align:center}
   #daily td {font-size:13px}
   #daily :is(td,th):nth-child(4) {padding-right:10px}
 }
@@ -273,7 +284,6 @@ button,a {touch-action:manipulation}
 #calBoard td {position:relative}
 #calBoard td:first-child {padding-block:0}
 [data-club] {font-size:14px;text-align:left;min-height:44px}
-[data-club] span {color:var(--muted)}
 #calBoard tr:has([aria-pressed=true]) {background:var(--tint);box-shadow:inset 3px 0 var(--blue)}
 [data-club][aria-pressed=true] {color:var(--blue);font-weight:600}
 #calBoard tr:hover {background:var(--soft)}
@@ -286,22 +296,19 @@ button,a {touch-action:manipulation}
 #pairResult:not(:empty) {margin-top:14px;padding:13px;border-radius:8px;font-size:14px;
   line-height:1.5;background:var(--soft);overflow-wrap:anywhere}
 @media(max-width:1120px) {
-  #calBoard .fullName {display:none}
   .bar {gap:24px}
   nav {gap:20px}
 }
 @media(max-width:950px) {
   #calGrid {grid-template-columns:minmax(0,1fr)}
   #calSide {order:-1}
-  #calBoard .fullName {display:inline}
   .dates {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
   #calendar .dates>div {grid-column:1/-1}
 }
 @media(max-width:900px) {
   .bar {gap:0}
   nav {justify-content:space-between;gap:4px;flex:1;margin-inline:20px}
-  #checks .fullName {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  #checks .tag {margin:0}
+  #checks .teamLogo:not([hidden]) + .fullName {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 @media(max-width:820px) {
   nav {flex:none;margin-inline:0}
@@ -309,7 +316,7 @@ button,a {touch-action:manipulation}
 @media(max-width:590px) {
   .dates,#calc,:is(#calendar,#checks) .ahead {padding:16px}
   #calGrid {gap:14px}
-  #calBoard .fullName {display:none}
+  #calBoard button {min-width:44px}
   #calendar :is(td,th) {padding-inline:7px;font-size:12px;white-space:nowrap}
   #calendar :is(td,th):first-child {padding-left:12px}
   #calendar :is(td,th):last-child {padding-right:12px}
@@ -324,7 +331,6 @@ button,a {touch-action:manipulation}
 @media(max-width:375px) {
   #checks :is(td,th) {padding-inline:2px}
   #checks th {font-size:11px}
-  #checks .tag {padding:5px 3px}
 }
 @media(max-width:475px) {
   nav {flex-wrap:wrap;justify-content:center;gap:0;margin-top:6px}
