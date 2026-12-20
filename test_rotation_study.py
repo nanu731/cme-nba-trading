@@ -19,6 +19,14 @@ class StudyTests(unittest.TestCase):
             self.assertAlmostEqual(s["finalShare"], share, places=4)
             self.assertLess(s["adjacent"][0], 0)
             self.assertGreater(s["adjacent"][1], 0)
+            pairs = [(a, b) for a in rows for b in rows
+                     if a["team"] < b["team"] and a["start"] == b["start"]
+                     and a["split"] == b["split"] == "test" and a["days"] == b["days"] == int(days)
+                     and a["actual"] != b["actual"]]
+            correct = sum(.5 if a["Rotation"] == b["Rotation"] else
+                          (a["Rotation"] > b["Rotation"]) == (a["actual"] > b["actual"]) for a,b in pairs)
+            self.assertEqual(s["orderedPairs"], len(pairs))
+            self.assertAlmostEqual(s["pairAccuracy"]["Rotation"], correct / len(pairs))
 
     def test_complete_blocks_and_reserved_season(self):
         games = [dict(date=f"{year}-11-{day:02d}", season=year)

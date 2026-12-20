@@ -94,6 +94,14 @@ def sensitivity(test):
     dates = sorted({r["start"] for r in test})
     codes = sorted(TEAMS)
     block = sorted(test, key=lambda r: (r["start"], r["team"]))
+    # How often does the model put teams in the right order? Ties get equal credit.
+    order = {}
+    i, j = np.triu_indices(len(codes), k=1)
+    for key in ("actual", "Paired", "Adjusted", "Rotation"):
+        values = np.array([r[key] for r in block]).reshape(len(dates), len(codes))
+        order[key] = np.sign(values[:, i] - values[:, j])
+    realized = order.pop("actual")
+    rank = {m: float(((1 + (v * realized)[realized != 0])/2).mean()) for m, v in order.items()}
     squared = np.array([[(r[m] - r["actual"]) ** 2 for m in ("Paired", "Rotation")]
                         for r in block]).reshape(len(dates), len(codes), 2)
     mse = squared.mean(axis=1)
@@ -102,7 +110,8 @@ def sensitivity(test):
     pairs = (mse + np.roll(mse, -1, axis=0)) / 2
     draws = np.random.default_rng(20261220).integers(len(dates), size=(10000, len(dates)//2))
     resampled = np.sqrt(pairs[draws].mean(axis=1))
-    return dict(finalShare=float(gap[tail:].sum()/gap.sum()) if gap.sum() else None,
+    return dict(pairAccuracy=rank, orderedPairs=int(np.count_nonzero(realized)),
+                finalShare=float(gap[tail:].sum()/gap.sum()) if gap.sum() else None,
                 earlierRmse=np.sqrt(mse[:tail].mean(axis=0)).tolist(),
                 adjacent=np.quantile(resampled[:, 0] - resampled[:, 1], [.025, .975]).tolist(),
                 teams=dict(zip(codes, np.sqrt(squared.mean(axis=0)).round(4).tolist())))
