@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#f7f8fa">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="How Courtline scores NBA games, tests 7-day and 28-day forecasts and separates basketball results from futures returns.">
+  <title>Research · Courtline</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to research</a>
+  <header><div class="container bar">
+    <a class="logo" href="/#outlook"><img src="mark.svg" width="32" height="32" alt="">Courtline</a>
+    <nav aria-label="Sections">
+      <a href="/#outlook">Team outlook</a><a href="/#forward">Forward</a><a href="/#backtest">Backtest</a>
+      <a href="/research.html" aria-current="page">Research</a>
+    </nav>
+    <span class="mode">Research only</span>
+  </div></header>
+  <main class="container" id="main">
+    <div class="heading">
+      <div>
+        <p class="kicker">NBA futures research</p>
+        <h1>How the forecasts work</h1>
+        <p class="sub">Courtline estimates how many index points each team will gain or lose from regular-season games over 7 or 28 calendar days.</p>
+      </div>
+    </div>
+    <div id="backtest">
+      <section class="paper">
+        <div>
+          <h2>Scoring a game</h2>
+          <p>Each FutureSports team index starts at 7,500. For each game, subtract the opponent’s totals from the team’s totals to get the differences below. Include overtime.</p>
+          <p><strong>Game points</strong> = 2 × scoring margin + assist difference + 3 × block difference + 2 × player rebound difference + 8 × steals − 5 × turnovers + result.</p>
+          <p>Use only the team’s own steals and turnovers, including team turnovers. Add 50 for a win or subtract 50 for a loss. In <a href="https://futuresports.com/fspi-101/nba-methodology-explained">FutureSports’ 110–108 example</a>, the statistics add 22 points and the win adds 50, for <strong>+72</strong>.</p>
+        </div>
+        <details>
+          <summary>What changes the official close?</summary>
+          <p>The study excludes the Cup Final, postseason, qualification adjustments and titles. Publication cutoffs and later corrections also affect when a game enters the official record.</p>
+          <p><a href="https://futuresports.com/docs/fspi-nba-team-index-methodology-guide.pdf#page=13">FutureSports scoring guide</a> · <a href="https://futuresports.com/docs/fspi-index-calculation-and-publication-schedule.pdf#page=2">Publication schedule</a></p>
+        </details>
+      </section>
+      <section class="paper">
+        <div>
+          <h2>Which teams swung most?</h2>
+          <p>Across 410 games through December 18, 2026, the result and scoring margin accounted for the largest shares of variation for all 30 teams.</p>
+          <p>Dallas had the widest spread around its average and Sacramento the narrowest. Each played 26 games.</p>
+        </div>
+        <table aria-label="Single-game contributions in points">
+          <thead><tr><th scope="col">Team</th><th scope="col">Low</th><th scope="col">High</th><th scope="col">SD</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Dallas</th><td class="neg">−190</td><td class="pos">+153</td><td>114.7</td></tr>
+            <tr><th scope="row">Sacramento</th><td class="neg">−179</td><td class="pos">+98</td><td>70.7</td></tr>
+          </tbody>
+        </table>
+        <div><p>SD is the sample standard deviation in points per game. Future games can fall outside these extremes.</p></div>
+      </section>
+      <section class="paper">
+        <div>
+          <h2>Forecast error in 2025–26</h2>
+          <p>The Paired model subtracts opponent strength from team strength and adjusts for venue and rest. It had the lowest root mean squared error (RMSE) in 2024–25 validation and again in the test season.</p>
+        </div>
+        <table aria-label="Test RMSE in points by forecast window, lower is better">
+          <thead><tr><th scope="col">Forecast</th><th scope="col">7 days</th><th scope="col">28 days</th></tr></thead>
+          <tbody>
+            <tr class="highlight"><th scope="row">Paired</th><td>186.64</td><td>488.32</td></tr>
+            <tr><th scope="row">Adjusted</th><td>187.56</td><td>490.00</td></tr>
+            <tr><th scope="row">Last 20 games</th><td>203.69</td><td>554.02</td></tr>
+            <tr><th scope="row">No change</th><td>229.52</td><td>663.39</td></tr>
+          </tbody>
+        </table>
+        <div>
+          <p>Lower RMSE means smaller errors in points, with extra weight on large misses. The estimated 80% ranges covered 79.7% of weekly outcomes and 78.9% of four-week outcomes. <a href="/#backtest">Explore the backtest</a></p>
+          <p>The separate <a href="/#forward">forward forecasts</a> for all 30 teams were frozen before both windows opened on December 21, 2026. Results are pending.</p>
+        </div>
+        <details>
+          <summary>How reliable is the test?</summary>
+          <p>Each forecast used earlier games dating back to 2021–22. The test covered 24 full weeks and six full four-week periods. Teams share games, so the 720 weekly and 180 four-week observations are related.</p>
+          <p>The study applies December 2026 rules to earlier seasons. It uses the schedule as played and revised box scores with known errors. The model omits injuries and roster changes. The December 19 snapshot was built after the window began.</p>
+        </details>
+      </section>
+      <section class="paper">
+        <div>
+          <h2>What a futures price includes</h2>
+          <p>A team can win while its futures price falls if the market expected a bigger gain. Contracts settle against the official index close. Neither study window matches a scheduled expiry.</p>
+          <p>Each point is worth $0.10 on a <a href="https://www.cmegroup.com/rulebook/CME/I/26.pdf">CME Micro</a> or $10 on a <a href="https://www.cmegroup.com/rulebook/CME/I/25.pdf">standard contract</a>. A buyer pays the ask and a seller receives the bid. Both need to cover fees and slippage.</p>
+          <p><strong>Return on investment remains untested.</strong> As of December 20, 2026, the study had no authorized historical order book or completed contract replay.</p>
+          <p>Margin calls can force an early exit. <a href="https://robinhood.com/us/en/learn/articles/sports-performance-index-futures/">Futures losses can exceed deposits.</a></p>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="container">
+    <span>Independent study · No orders or live quotes</span>
+    <span>Adapted schedules and box scores from <a href="https://github.com/sportsdataverse/sportsdataverse-data">SportsDataverse</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
+  </footer>
+</body>
+</html>
