@@ -3,6 +3,7 @@ import base64
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -50,6 +51,21 @@ def rpc(proc,method,params):
     raise RuntimeError("Cloudflare MCP client closed")
 
 
+def confirm(execute,identifier):
+    # An accepted upload can still fail before the site goes live.
+    for _ in range(12):
+        stage=execute("""
+          const result=check(await cloudflare.request({method:"GET",path:root+"/deployments/"+data}));
+          return result.latest_stage;
+        """,identifier)
+        if stage["name"]=="deploy" and stage["status"]=="success":
+            return
+        if stage["status"] in ("failure","canceled"):
+            raise RuntimeError("Pages deployment failed")
+        time.sleep(2)
+    raise RuntimeError("Pages deployment still pending")
+
+
 def deploy(folder,codex):
     manifest,blobs=assets(folder)
     # A temporary client session is enough to call the named MCP server.
@@ -84,6 +100,7 @@ def deploy(folder,codex):
         if missing:
             execute('await assets("upload",data);return {ok:true}',[blobs[k] for k in missing])
         result=execute("""
+          await assets("upsert-hashes",{hashes:Object.values(data.manifest)});
           if ((await assets("check-missing",{hashes:Object.values(data.manifest)})).length)
             throw new Error("Missing upload");
           const form=new FormData();
@@ -91,10 +108,11 @@ def deploy(folder,codex):
           form.set("branch","main");
           form.set("_headers",new Blob([data.headers],{type:"text/plain"}),"_headers");
           const deployment=check(await cloudflare.request({method:"POST",path:root+"/deployments",body:form}));
-          return {url:deployment.url,environment:deployment.environment};
+          return {url:deployment.url,environment:deployment.environment,id:deployment.id};
         """,dict(manifest=manifest,headers=(folder/"_headers").read_text()))
         if result.get("environment")!="production" or not result.get("url"):
             raise RuntimeError("Missing production deployment confirmation")
+        confirm(execute,result["id"])
         print("Cloudflare MCP production deployment",result["url"],flush=True)
     finally:
         proc.terminate()

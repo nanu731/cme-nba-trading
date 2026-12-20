@@ -265,6 +265,17 @@ class DailyOutcomeTest(unittest.TestCase):
 
 
 class PublicationTest(unittest.TestCase):
+    def test_pages_waits_for_deployment_and_does_not_accept_a_failed_stage(self):
+        from unittest.mock import Mock, patch
+        import pages_mcp
+        active=Mock(side_effect=[{"name":"deploy","status":"active"},
+                                 {"name":"deploy","status":"success"}])
+        with patch("time.sleep"):
+            pages_mcp.confirm(active,"id")
+        self.assertEqual(active.call_count,2)
+        with self.assertRaisesRegex(RuntimeError,"failed"):
+            pages_mcp.confirm(Mock(return_value={"name":"deploy","status":"failure"}),"id")
+
     def test_pending_to_due_publishes_again_even_with_original_marker(self):
         from tempfile import TemporaryDirectory
         from pathlib import Path
