@@ -309,11 +309,29 @@ async function run() {
     await find('nav a[href="#forward"]').click()
     await find('#forward tbody').waitFor()
     assert.equal(await find('#forward tbody tr').count(),30)
+    const players=require('./web/rotation-forward.json')
+    const rotation=require('./web/rotation.json')
+    for(const n of [7,28]){
+      await find('[data-days="'+n+'"]').click()
+      const shown=await find('#forward tbody tr').evaluateAll(rows=>rows.map(row=>
+        [row.querySelector('.club').title,row.cells[3].textContent]))
+      for(const [code,r] of Object.entries(players.windows[n].teams)){
+        const cell=shown.find(([name])=>name===names[code])[1]
+        assert.equal(cell,r.estimate.toLocaleString('en-US',{maximumFractionDigits:1,signDisplay:'exceptZero'}).replace('-','−'))
+      }
+    }
     await find('nav a[href="#backtest"]').click()
     await find('#backtest h2').first().waitFor()
     for (const n of [7,28]) {
       await find('[data-days="'+n+'"]').click()
       assert.match(await find('#backtest').innerText(), n===7?/13 \/ 24/:/Adjusted wins by 2.43/)
+      const stats=rotation[n]
+      assert.equal(await find('#backtest > .paper').count(),4)
+      assert.match(await find('#rotation').innerText(),new RegExp(stats.wins+' of '+stats.blocks))
+      const row=find('[aria-label="Player model comparison"] tbody tr').nth(2)
+      assert.equal(await row.locator('td').nth(2).innerText(),stats.models.Rotation.rmse.toFixed(2))
+      await find('#rotationTeams summary').click()
+      assert.equal(await find('#rotationTeams tbody tr').count(),30)
       await find('#influence summary').click()
       assert.equal(await find('#influence table').first().locator('tbody tr').count(),n===7?24:6)
       assert.equal(await find('#influence table').last().locator('tbody tr').count(),30)
@@ -331,6 +349,7 @@ async function run() {
         await guide.locator('summary').press('Enter')
         assert(await guide.locator('p').first().isVisible())
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+hash)
+        if(hash==='#backtest') assert(await find('#rotationModels').evaluate(el=>el.scrollWidth<=el.clientWidth),width+' player models')
         await guide.locator('summary').press('Space')
         assert(await guide.locator('p').first().isHidden())
         if(hash==='#daily') assert(await find('#daily .scroll').evaluate(el=>el.scrollWidth<=el.clientWidth))
@@ -398,6 +417,18 @@ async function run() {
     await find('nav a[href="#outlook"]').click()
     await find('#teamName').waitFor()
     assert.deepEqual(errors,[])
+    await page.route('**/rotation-forward.json',r=>r.fulfill({json:{}}))
+    await page.route('**/rotation.json',r=>r.fulfill({json:{7:{n:720,blocks:24}}}))
+    await page.waitForLoadState('networkidle')
+    await page.reload()
+    await find('nav a[href="#forward"]').click()
+    await find('#forward tbody').waitFor()
+    assert.match(await find('#forwardResult').innerText(),/unavailable/)
+    assert.equal(await find('#forward tbody tr').count(),30)
+    await find('nav a[href="#backtest"]').click()
+    await find('#backtest h2').first().waitFor()
+    assert.match(await find('#backtest').innerText(),/comparison is unavailable/)
+    assert.deepEqual(errors,[])
     const damaged=structuredClone(study)
     delete damaged.teams[1][7].low
     await page.route('**/study.json',r=>r.fulfill({json:damaged}))
@@ -407,7 +438,7 @@ async function run() {
     assert(await find('#desk').isHidden())
     if (faviconAborts) console.log('Chrome canceled favicon reloads during navigation',faviconAborts)
     if (logoAborts) console.log('Chrome canceled repeated logo loads during navigation',logoAborts)
-    console.log('OK · 30 team logos and fallback, '+checks.days.length*30+' index estimates, 60 daily and 60 archived projections, benchmarks, influence, scanner, calendar, spread costs, paper status, stale dates, filtering, panels, keyboard, prices, 5 widths, navigation, unavailable data')
+    console.log('OK · 30 team logos and fallback, '+checks.days.length*30+' index estimates, 60 daily and 60 archived projections, 60 Rotation forecasts, benchmarks, influence, scanner, calendar, spread costs, paper status, stale dates, filtering, panels, keyboard, prices, 5 widths, navigation, unavailable data')
   } finally { await browser.close() }
 }
 run().catch(error=>{console.error(error);process.exitCode=1})

@@ -71,7 +71,7 @@
         <div>
           <h2>Forecast error in 2025–26</h2>
           <p>Read down one column. Lower numbers mean smaller mistakes. A big miss hurts a model’s score more than a small one.</p>
-          <p>Paired compares the strength of the two teams and accounts for home court and rest. It had the lowest root mean squared error (RMSE) in 2024–25 validation and again in the test season.</p>
+          <p>Paired compares the strength of the two teams and accounts for home court and rest. It had the lowest root mean squared error (RMSE) among the original models in 2024–25 validation and again in the test season.</p>
         </div>
         <table aria-label="Test RMSE in points by forecast window, lower is better">
           <thead><tr><th scope="col">Forecast</th><th scope="col">7 days</th><th scope="col">28 days</th></tr></thead>
@@ -91,7 +91,14 @@
         <details>
           <summary>How reliable is the test?</summary>
           <p>Each forecast used earlier games dating back to 2021–22. The test covered 24 full weeks and six full four-week periods. Teams share games, so the 720 weekly and 180 four-week observations are related.</p>
-          <p>We applied the December 2026 rules to older games. We know now which games actually took place. Some game stats still contain errors, even after corrections. The model omits injuries and roster changes. The December 19 snapshot was built after the window began.</p>
+          <p>We applied the December 2026 rules to older games. We know now which games actually took place. Some game stats still contain errors, even after corrections. Paired omits injuries and roster changes. The December 19 snapshot was built after the window began.</p>
+        </details>
+        <details id="rotation" open>
+          <summary>What changed when we looked at players?</summary>
+          <p>Suppose a starter is out. Who gets those minutes? Rotation uses the last 14 games to estimate each player’s share. It looks at how often the likely top five started together and how the two groups match up on things like turnovers and steals.</p>
+          <p>We tested 15 ways to combine Rotation with Paired and Adjusted. The 2024–25 season picked Rotation on its own for both windows. On the same 2025–26 games its RMSE was <strong>181.04 over a week and 468.73 over four weeks</strong>. We built Rotation after seeing that season’s results.</p>
+          <p>The late season mattered a lot. Exclude March 10 through April 6 and the improvement over Paired falls below 1% in both cases. The scanner still uses Paired while we <a href="/#forward">compare the two forecasts on new games</a>.</p>
+          <p>We only used <a href="https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/nba_stats_player_boxscores">player stats from earlier games</a> and <a href="https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/nba_stats_injury_report">reports</a> dated by 10 a.m. Eastern on the first day. We can’t verify when those reports first reached readers. Removing reports changed the error by less than 0.2 points at both horizons.</p>
         </details>
       </section>
       <section class="paper">

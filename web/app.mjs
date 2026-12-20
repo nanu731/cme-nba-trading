@@ -33,6 +33,7 @@ const paper = $('#scenario')
 const form = $('#quote')
 const search = $('.search input')
 let data, issued, daily, comparisons, team, sort = 'estimate', direction = -1, panel = 'games'
+let rotation, playerIssue, forwardScores
 let days = new URLSearchParams(location.search).get('forecast')==='28'?28:7
 let lastScenario
 let compareDaily=false
@@ -43,6 +44,10 @@ async function loadStatus(){
   try{
     const s=await snapshot('status.json')
     if(!s||typeof s.ok!=='boolean'||!Number.isFinite(Date.parse(s.at)))throw new Error()
+    if(s.ok && s.forwardRmse){
+      forwardScores=s.forwardRmse
+      if($('#forwardResult'))showForwardScore()
+    }
     const time=date=>new Date(date).toLocaleString('en-US',{month:'short',day:'numeric',
       hour:'numeric',minute:'2-digit',timeZone:'America/New_York',timeZoneName:'short'})
     const latest=(s.ok?'Last cloud run ':'Cloud run failed ')+time(s.at)+'. '
@@ -200,10 +205,41 @@ function robustness(report) {
     'We tried this after the original test. The range only describes what happened that season.</p></div>'+sensitivity
 }
 
+function rotationPanel(report) {
+  const r=rotation?.[days], s=r?.sensitivity, m=r?.models
+  const labels={Paired:'Paired',Adjusted:'Adjusted',Rotation:'Rotation',
+    Half:'Half Paired, half Rotation',NoReports:'Without reports',NoMatchup:'Without matchup terms'}
+  const teams=Object.keys(names)
+  const unavailable='<div class="paper wide"><div><h2>Player model</h2><p>The comparison is unavailable. <a href="/research.html#rotation">Read the results</a>.</p></div></div>'
+  if(r?.n!==report.n || r.blocks!==report.blocks || r.weights?.Rotation!==1 ||
+     !Object.keys(labels).every(k=>[m?.[k]?.validation,m?.[k]?.rmse,m?.[k]?.mae].every(Number.isFinite)) ||
+     ![r.wins,r.coverage?.games,r.coverage?.changed,s?.finalShare,s?.earlierRmse?.[0],s?.earlierRmse?.[1],
+       s?.pairAccuracy?.Rotation,s?.pairAccuracy?.Paired].every(Number.isFinite) ||
+     !teams.every(k=>[s?.teams?.[k]?.[0],s?.teams?.[k]?.[1]].every(Number.isFinite)))return unavailable
+  const improved=teams.filter(k=>s.teams[k][1]<s.teams[k][0]).length
+  return '<div class="paper"><div id="rotation"><h2>Did player data improve the forecast?</h2>'+
+    '<p><strong>Rotation cut '+days+'-day RMSE by '+pct(1-m.Rotation.rmse/m.Paired.rmse)+'.</strong> It beat Paired in '+r.wins+' of '+r.blocks+' periods in 2025–26. We’d already seen that season when we designed this test.</p>'+
+    '<p>Rotation estimates minutes from past lineups, checks injury reports and compares the players on each side. We tried 15 ways to combine the three models. The 2024–25 results picked Rotation alone.</p>'+
+    '<p>Read down the Test RMSE column. Smaller numbers mean fewer points missed, with extra weight on big misses.</p></div>'+
+    '<div class="scroll" id="rotationModels" tabindex="0" role="region" aria-label="Player model comparison">'+
+    table(['Forecast','Validation RMSE','Test RMSE','Test MAE'],Object.entries(labels).map(([k,name])=>
+      [name,number(m[k].validation,2),number(m[k].rmse,2),number(m[k].mae,2)]))+'</div>'+
+    '<details id="rotationTeams"><summary>Rotation made smaller errors for '+improved+' of 30 teams</summary>'+
+    '<p>Compare RMSE in index points. Each team has only '+r.blocks+' results, so a single big miss can change the order.</p>'+
+    '<div class="scroll" role="region" tabindex="0" aria-label="Test error by team">'+
+    table(['Team','Paired','Rotation'],teams.sort((a,b)=>names[a].localeCompare(names[b])).map(code=>
+      [club(code),number(s.teams[code][0],2),number(s.teams[code][1],2)]))+'</div></details></div>'+
+    '<div class="paper"><div><h2>One stretch made a big difference</h2>'+
+    '<p>March 10 through April 6 accounted for '+pct(s.finalShare)+' of the drop in squared error. Leave out those four weeks and the RMSE advantage falls to '+pct(1-s.earlierRmse[1]/s.earlierRmse[0]) +'.</p>'+
+    '<p><strong>Injury reports</strong> changed the minutes we expected in '+number(r.coverage.changed,0)+' of '+number(r.coverage.games,0)+' team appearances. We counted each side of a game separately. The last two rows show how Rotation did without reports or specific matchups, like steals against turnovers.</p>'+
+    '<p><strong>Which team gained more points?</strong> We compared every pair of teams and skipped ties in the results. Rotation got the order right '+pct(s.pairAccuracy.Rotation)+' of the time. Paired got '+pct(s.pairAccuracy.Paired)+'. Neither score tells us what a contract cost.</p>'+
+    '<p>Paired still powers the scanner. <a href="#forward">Compare both models on new games</a>.</p></div></div>'
+}
+
 function backtest() {
   const r=data.reports[days]
   const selected=r.models.find(m=>m.name===r.selected),flat=r.models.find(m=>m.name==='Flat')
-  $('#backtest').innerHTML='<div class="paper"><div><h2>Forecast errors in points</h2>'+
+  $('#backtest').innerHTML=rotationPanel(r)+'<div class="paper" id="originalModels"><div><h2>Original forecast errors in points</h2>'+
     '<p>Selected by lowest 2024–25 validation error. The 2025–26 test covers '+r.n+' team forecasts in '+r.blocks+' complete '+days+'-day blocks.</p></div>'+
     '<div class="scroll" tabindex="0" role="region" aria-label="Model comparison, scroll horizontally for all columns">'+
     table(['Model','Validation RMSE','Test RMSE','Test MAE','Bias'],r.models.map(m=>[m.name,number(m.validation,2),number(m.rmse,2),number(m.mae,2),signed(m.bias,2)]))+
@@ -216,7 +252,14 @@ function backtest() {
     '<div><h3>Trading returns unavailable</h3><p>We couldn’t match any prices we’re allowed to use with final settlement values. Without both, we can’t calculate trading returns.</p>'+
     '<p>We used corrected game stats and the schedule as it actually played out. Cup matchups and postponements may have been unknown at the time. Game forecasts exclude playoffs and title awards.</p>'+
     '<p><a href="/research.html">Read the evidence and limits</a></p></div></div>'
-  $('#backtest tbody').rows[r.models.indexOf(selected)].className='highlight'
+  $('#originalModels tbody').rows[r.models.indexOf(selected)].className='highlight'
+}
+
+function showForwardScore(){
+  const r=forwardScores?.[days]
+  if(!playerIssue || ![r?.Paired,r?.Rotation].every(v=>Number.isFinite(v)&&v>=0))return
+  $('#forwardResult').textContent='Error across 30 teams (RMSE) · Paired '+number(r.Paired,2)+
+    ' points · Rotation '+number(r.Rotation,2)+' points. Lower is better. This is one period.'
 }
 
 function forwardTest() {
@@ -225,15 +268,19 @@ function forwardTest() {
     return
   }
   const window=issued.windows[days]
+  const players=playerIssue?.windows[days].teams
   const rows=Object.entries(window.teams).sort((a,b)=>b[1].estimate-a[1].estimate)
   $('#forward').innerHTML='<div class="ahead"><h2>'+label(day(issued.start))+' – '+label(day(window.endExclusive)-1,true)+'</h2>'+
-    '<p>We’re waiting for results. We saved these predictions before the games began. The '+issued.model+' model uses data through '+
-    label(day(issued.through),true)+'. There’s a two-day gap between the last game data we used and the start of this forecast. We haven’t tested how well our ranges work with that lag.</p>'+
-    '<p>Earliest check · '+label(day(window.endExclusive),true)+' Eastern, once we have the final stats for every game.</p></div>'+
+    '<p>Paired looks at teams. Rotation projects who will play and for how long. We saved both forecasts using games through '+
+    label(day(issued.through),true)+'. Neither saw the next two days of results or any injury updates for these games. The range belongs to Paired alone.</p>'+
+    '<p id="forwardResult">'+(players?'No verified comparison yet. Earliest check · '+label(day(window.endExclusive),true)+
+    ' Eastern, once every game is final.':'The matching Rotation forecast is unavailable.')+'</p></div>'+
     '<div class="scroll" tabindex="0" role="region" aria-label="Forward estimates, scroll for all teams">'+
-    table(['Team','Games','Change','80% range'],rows.map(([code,r])=>[
+    table(['Team','Games','Paired','Rotation','Paired 80% range'],rows.map(([code,r])=>[
       club(code),r.games,'<strong class="'+sign(r.estimate)+'">'+signed(r.estimate)+'</strong>',
+      players?signed(players[code].estimate):'—',
       signed(r.low,0)+' to '+signed(r.high,0)]))+'</div>'
+  showForwardScore()
 }
 const eastern = new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'})
 const central = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago'})
@@ -621,9 +668,10 @@ async function snapshot(name){
 async function load(){
   try {
     loadStatus()
-    const [study,rows,issue,forward]=await Promise.all(
-      ['study.json','comparisons.json','daily.json','issued.json'].map(snapshot))
+    const [study,rows,issue,forward,history,players]=await Promise.all(
+      ['study.json','comparisons.json','daily.json','issued.json','rotation.json','rotation-forward.json'].map(snapshot))
     data=study
+    rotation=history
     if (Array.isArray(rows) && rows.every(r=>r && typeof r==='object')) comparisons=rows
     try {
       if(completeDaily(issue)) daily=issue
@@ -633,6 +681,13 @@ async function load(){
         const r=forward.windows[n].teams[t.code]
         return [r.games,r.estimate,r.low,r.high].every(Number.isFinite)
       }))) issued=forward
+      if(issued && players?.model==='Rotation' && players.start===issued.start &&
+        players.through===issued.through && Date.parse(players.issuedUtc)<Date.parse(issued.start+'T00:00:00-05:00') &&
+        [7,28].every(n=>players.windows[n].endExclusive===issued.windows[n].endExclusive &&
+          Object.keys(players.windows[n].teams).length===30 && data.teams.every(t=>{
+            const r=players.windows[n].teams[t.code]
+            return r.games===issued.windows[n].teams[t.code].games && Number.isFinite(r.estimate)
+          })))playerIssue=players
     } catch { /* Forward forecasts have a separate unavailable state. */ }
     if (data.teams.length!==30 || new Set(data.teams.map(t=>t.code)).size!==30 ||
         data.teams.some(t=>!Object.hasOwn(names,t.code) || !t.path.length ||
