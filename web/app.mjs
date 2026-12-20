@@ -35,6 +35,21 @@ let data, issued, daily, comparisons, team, sort = 'estimate', direction = -1, p
 let days = new URLSearchParams(location.search).get('forecast')==='28'?28:7
 let lastScenario
 let compareDaily=false
+const onPages=location.hostname.endsWith('.pages.dev')
+let automation='Checking cloud schedule…'
+async function loadStatus(){
+  if(!onPages)return
+  try{
+    const s=await snapshot('status.json')
+    if(!s||typeof s.ok!=='boolean'||!Number.isFinite(Date.parse(s.at)))throw new Error()
+    const time=date=>new Date(date).toLocaleString('en-US',{month:'short',day:'numeric',
+      hour:'numeric',minute:'2-digit',timeZone:'America/New_York',timeZoneName:'short'})
+    const latest=(s.ok?'Last cloud run ':'Cloud run failed ')+time(s.at)+'. '
+    automation=latest+(s.nextUtc===null?'Schedule ended.':
+      Date.parse(s.nextUtc)<Date.now()-300000?'Next run overdue.':'Next run '+time(s.nextUtc)+'.')
+  }catch{automation='Cloud schedule unavailable. Reload to check again.'}
+  if($('#automation'))$('#automation').textContent=automation
+}
 const points = path => {
   let total = 0
   return path.map(row => ({x:day(row.date), y:total += row.move}))
@@ -291,6 +306,7 @@ function dailyForecast(){
     '<p>'+log.scored+' decisions scored to date. '+(log.scored===0?'Net result unknown.':'')+'</p>'+
     '<p><a href="#checks">View index checks →</a></p>'+
     '<p><a href="#calendar">Compare two fixing dates →</a></p></div>'+
+    (onPages?'<p class="footnote" id="automation" role="status">'+automation+'</p>':'')+
     '<p class="footnote">Issued '+label(day(issuedUtc.slice(0,10)),true)+' at '+issuedUtc.slice(11,16)+' UTC. Game forecasts exclude futures prices and official index levels.</p></aside>'
   if(ready) $('#compare').onclick=()=>{
     compareDaily=!compareDaily
@@ -586,28 +602,28 @@ function listen(){
   new ResizeObserver(graph).observe($('#chart'))
 }
 
+async function snapshot(name){
+  try{
+    const response=await fetch(name,{cache:'no-cache',signal:AbortSignal.timeout(12000)})
+    if(response.ok)return await response.json()
+  }catch{ /* The caller shows the missing state for this snapshot. */ }
+}
+
 async function load(){
   try {
-    const response=await fetch('study.json')
-    if(!response.ok) throw new Error('Study unavailable')
-    data=await response.json()
+    loadStatus()
+    const [study,rows,issue,forward]=await Promise.all(
+      ['study.json','comparisons.json','daily.json','issued.json'].map(snapshot))
+    data=study
+    if (Array.isArray(rows) && rows.every(r=>r && typeof r==='object')) comparisons=rows
     try {
-      const rows=await (await fetch('comparisons.json')).json()
-      if (Array.isArray(rows) && rows.every(r=>r && typeof r==='object')) comparisons=rows
-    } catch { /* The fixed study remains readable without the sensitivity check. */ }
-    try {
-      const response=await fetch('daily.json',{cache:'no-cache'})
-      if(response.ok) {
-        const snapshot=await response.json()
-        if(completeDaily(snapshot)) daily=snapshot
-      }
+      if(completeDaily(issue)) daily=issue
     } catch { /* A missing daily issue must not hide the frozen studies. */ }
     try {
-      const snapshot=await (await fetch('issued.json')).json()
       if ([7,28].every(n=>data.teams.every(t=>{
-        const r=snapshot.windows[n].teams[t.code]
+        const r=forward.windows[n].teams[t.code]
         return [r.games,r.estimate,r.low,r.high].every(Number.isFinite)
-      }))) issued=snapshot
+      }))) issued=forward
     } catch { /* Forward forecasts have a separate unavailable state. */ }
     if (data.teams.length!==30 || new Set(data.teams.map(t=>t.code)).size!==30 ||
         data.teams.some(t=>!Object.hasOwn(names,t.code) || !t.path.length ||
