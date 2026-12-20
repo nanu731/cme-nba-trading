@@ -55,6 +55,13 @@ test('rejects invalid dates, unmatched closes and broken schedules before pricin
     Object.assign(team(bad.teams, 'ATL')[28].fixtures[0], patch)
     assert.throws(() => project(bad, close, first), RangeError)
   }
+  // The four-week total still matches when a later game's estimate moves into week one.
+  const swapped = structuredClone(issue)
+  const games = team(swapped.teams, 'BOS')[28].fixtures
+  const later = games.find(f => f.date >= '2026-12-27')
+  const earlier = games[0]
+  ;[earlier.change, later.change] = [later.change, earlier.change]
+  assert.throws(() => project(swapped, close, first), RangeError)
 })
 
 // All quotes and costs below are synthetic.

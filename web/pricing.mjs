@@ -67,6 +67,11 @@ export function schedule(issue, fixing) {
       !Number.isFinite(estimate) || Math.abs(sum(fixtures)-estimate)>1e-6) {
       throw new RangeError('Schedule does not match the daily issue')
     }
+    const week = fixtures.filter(f=>Date.parse(f.date)<Date.parse(issue.start)+7*86400000)
+    if (week.length!==t[7]?.games || !Number.isFinite(t[7].estimate) ||
+        Math.abs(sum(week)-t[7].estimate)>1e-6) {
+      throw new RangeError('The first week of games does not match the seven-day forecast')
+    }
     return { code:t.code, fixtures:fixtures.filter(f=>f.date<fixing) }
   })
 }
