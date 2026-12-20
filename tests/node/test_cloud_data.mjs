@@ -85,3 +85,15 @@ test('failed Sleeper attempts consume the daily request even on concurrent retri
     assert.equal(requests,1)
   }
 })
+
+test('NBA names include seed games and respect the shared lagged cutoff',async()=>{
+  const schedule=['game_id,season,season_type,game_date',
+    '1,2027,regular-season,2026-12-18','2,2027,regular-season,2026-12-19',
+    '3,2027,regular-season,2026-12-20','4,2027,preseason,2026-10-08'].join('\n')
+  const boxes=['game_id,season,season_type_id,person_id,first_name,family_name',
+    ...[1,2,3,4].map(i=>i+',2027,2,'+i+',Test,Name')].join('\n')
+  const load=season=>players(season,'2026-12-20',{start:'2026-12-19'},
+    path=>path.endsWith('gz')?schedule:boxes)
+  assert.deepEqual((await load([])).names,{1:'Test Name',2:'Test Name'})
+  assert.deepEqual((await load([{date:'2026-12-19',home:'ATL',away:'BOS'}])).names,{1:'Test Name'})
+})

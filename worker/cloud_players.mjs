@@ -28,16 +28,26 @@ export async function players(season,start,seed,load=source){
   const key=(date,home,away)=>date+home+away
   const finals=season.filter(g=>g.date>=seed.start && g.date<start)
   const wanted=new Map(finals.map(g=>[key(g.date,g.home,g.away),g]))
-  const matched=new Map()
+  const matched=new Map(),dates=new Map()
   for(const row of csv(schedule)){
     if(row.season_type!=='regular-season')continue
+    if(row.season==='2027' && row.game_date && row.game_date<start)
+      dates.set(row.game_id,row.game_date)
     const g=wanted.get(key(row.game_date,row.home_team_abbreviation,row.away_team_abbreviation))
     if(!g || !row.home_pts || !row.away_pts)continue
     check(row.season==='2027' && row.home_pts===String(g.h.pts) && row.away_pts===String(g.a.pts) &&
       !matched.has(row.game_id),'player schedule mismatch')
     matched.set(row.game_id,{...g,players:{home:[],away:[]}})
   }
+  // Keep yesterday separate until we know both sides of every game are complete.
+  const names={},recent={},yesterday=add(start,-1)
   csv(boxes,r=>{
+    const date=dates.get(r.game_id)
+    if(date && r.season==='2027' && r.season_type_id==='2' && /^\d+$/.test(r.person_id) &&
+      r.first_name && r.family_name){
+      const group=date===yesterday?recent:names
+      group[r.person_id]=r.first_name+' '+r.family_name
+    }
     const g=matched.get(r.game_id)
     if(!g || !r.minutes)return
     check(r.season==='2027' && r.season_type_id==='2' && ['home','away'].includes(r.side) &&
@@ -45,7 +55,7 @@ export async function players(season,start,seed,load=source){
     g.players[r.side].push(player(r))
   })
   const games=[]
-  let through=add(start,-1)
+  let through=yesterday
   for(const g of matched.values()){
     let duration
     if(!g.players.home.length && !g.players.away.length)continue
@@ -66,7 +76,8 @@ export async function players(season,start,seed,load=source){
   const keys=new Set(ready.map(g=>key(g.date,g.home,g.away)))
   check(keys.size===ready.length && keys.size===expected.length &&
     expected.every(g=>keys.has(key(g.date,g.home,g.away))),'missing player history')
-  return {through,games:ready}
+  if(through===yesterday)Object.assign(names,recent)
+  return {through,games:ready,names}
 }
 
 // Sleeper permits one player-map request per day for noncommercial research.
