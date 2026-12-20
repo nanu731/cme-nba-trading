@@ -2,6 +2,14 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Plain-language guides and repository review
+
+- Resumed at f22860d. [Pages release e67d8f07](https://e67d8f07.cme-nba-trading.pages.dev/) serves f20e6b8. All six interactive views have keyboard-accessible help, with additional explanations on Research and in the price dialog. The forecast explains when the range spans gains and losses. The missing-quote state says to skip. No model, order, Worker or settlement logic changed.
+- The walkthrough distinguishes the 7D history control from the 7-day forecast selector. A hypothetical Micro finishing 15 points above the ask returns $1 after two points of slippage and $0.30 in fees. Lowering the final level to five points above the ask breaks even. Verified both cases in Chrome. No positions or returns are claimed.
+- Local and production browser suites passed. Verified all teams and 62 history dates, five widths including 320 pixels, keyboard reopening and closing, comparison text, stale and unavailable inputs, and logo fallback. Also rotated a touch viewport with the form filled, double-submitted to one result, and checked the no-script research link. No human usability study was performed.
+- The repository review reproduced a unit test failure without Rscript and Codex. 5aeeae3 isolates that platform-only test, improves installer diagnostics and protects local Cloudflare variable files. A clean copy of tracked files without private inputs passed 50 Python and 47 Node tests and rebuilt the cloud seed and study snapshots byte for byte. The separate R source audit passed. [Setup and architecture](README.md) distinguish offline verification, optional tests and deployment. Verified the GitHub homepage and description and retained private visibility.
+- The next evidence remains the scheduled daily run and eventual observed game outcomes. Licensed official NBA values and executable quotes remain unavailable. Keep gaps and fills separate.
+
 ## Cloud migration and team charts
 
 - Resumed from 23a331b. [Production](https://cme-nba-trading.pages.dev/) uses Worker c896e9c and [Pages release 630b04fa](https://630b04fa.cme-nba-trading.pages.dev/) at be3bdcd. Cloudflare MCP lacked Workers Editor access. With explicit approval, deployed the Worker and its SQLite Durable Object via existing Wrangler. MCP published Pages and independently confirmed the Worker, namespace, zero cron slots consumed and successful deployment. No dependencies or paid plans added.

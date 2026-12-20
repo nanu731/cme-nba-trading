@@ -1,49 +1,67 @@
 # Courtline
 
-[Open the NBA futures research desk](https://cme-nba-trading.pages.dev/) · [Forward test](https://cme-nba-trading.pages.dev/#forward) · [Backtest](https://cme-nba-trading.pages.dev/#backtest) · [Research](https://cme-nba-trading.pages.dev/research)
+[Dashboard](https://cme-nba-trading.pages.dev/) · [Compare two teams](https://cme-nba-trading.pages.dev/?team=NYK&peer=BOS&range=season#daily) · [Research](https://cme-nba-trading.pages.dev/research) · [Job status](https://cme-nba-trading.pages.dev/status.json)
 
-Courtline estimates how much each NBA team could contribute to its performance index from scheduled regular-season games. Compare 30 teams, inspect the game-by-game arithmetic and test what a hypothetical contract would be worth after costs. **No verified positive-EV trade, investment return or live trading connection exists.**
+Courtline forecasts how regular-season games could change the FutureSports performance index for each NBA team over 7 and 28 days. It reconstructs daily levels from box scores and records forecasts before games begin.
 
-## What to inspect
+**Research only.** The chart shows an estimated index in points. It has no live futures prices. Without authorized quotes, the paper journal records a gap for each team and leaves profit and loss unknown. Courtline cannot place orders.
 
-[Read the economics and forecast review](RESEARCH.md) or [compare two fixing dates](https://cme-nba-trading.pages.dev/#calendar). The calendar uses the latest issued basketball projections. It makes no claims about whether a contract is listed or executable. The Daily model comparison orders all 30 teams by the absolute gap between Paired and Adjusted.
+## Read the dashboard
 
-Open [Index checks](https://cme-nba-trading.pages.dev/#checks) to inspect reconstructed closes for all 30 teams. [The comparison protocol](RECONCILIATION.md) explains the pending NBA data license, the Cup Final adjustment and private discrepancy alerts. No official comparisons are available yet.
+- [Daily](https://cme-nba-trading.pages.dev/#daily) pairs the selected team's history with its forecast. The chart controls look back. The 7-day and 28-day buttons at the top look ahead.
+- [Index checks](https://cme-nba-trading.pages.dev/#checks) show the arithmetic behind each estimate and whether an official comparison is possible. [Calendar](https://cme-nba-trading.pages.dev/#calendar) isolates the games between two hypothetical settlement dates.
+- [Archive](https://cme-nba-trading.pages.dev/#outlook) includes the price calculator. A buyer pays the ask and a seller receives the bid. The calculator uses the entered costs and slippage. Each point is worth $0.10 on a Micro or $10 on a standard contract.
+- [Backtest](https://cme-nba-trading.pages.dev/#backtest) measures historical forecast error. [Forward](https://cme-nba-trading.pages.dev/#forward) preserves a separate set of predictions made before play.
 
-1. Open **Daily** for the latest seven- and 28-day forecasts and paper coverage. The first issue used 414 current-season finals through December 19, 2026. [The daily job](DAILY.md) saves missing quotes without simulated fills. See [the access review](DATA_ACCESS.md), [paper rules](PAPER.md) and [NBA source checks](NBA_SOURCES.md).
-2. Select a team in **Archive**. Inspect the projected change, range, schedule, game history and [drivers of each team's fluctuations](TEAMS.md). This retrospective snapshot uses games through December 18, 2026.
-3. **Test a price** on the archive with hypothetical or permitted inputs. Use an all-in fee in dollars and total slippage beyond the quoted side in points. One point is worth $0.10 for a Micro or $10 for a standard. The calculator reports both sides, the strict whole-point thresholds and, where calibrated, uncertainty. No values are sent to a server.
-4. The two standard windows are hypothetical. The dated scenario sums only games scheduled before the chosen date, assuming all make the morning fixing. Confirm the instrument, dates, methodology, pending corrections, starting level and awards separately. The independent fixing option bypasses the game model. None of these modes verifies a trade or models forced liquidation.
-5. **Forward** shows separate forecasts frozen on December 20 before the December 21 start. They have a two-day input gap. No outcomes are available yet. See the [scoring protocol](FORWARD.md).
+## Verify a checkout
 
-## Evidence
+The core checks run offline with Python, NumPy, Node.js and Make. The reference environment uses Python 3.13, NumPy 2.3.5 and Node.js 24. The web interface uses native JavaScript modules and SVG. No frontend build or Cloudflare credentials are needed.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt numpy==2.3.5
+make verify
+```
+
+Use `make test` for just the Python and Node tests. `make verify` also runs [offline reproduction](reproduce.py) from the [tracked archive](basketball.json.gz). It checks the input hash, cloud model seed, historical results, team report and frozen forward forecasts. Numerical libraries can produce byte differences across platforms. Investigate differences before regenerating any artifact.
+
+For a local preview, serve the checked-in snapshots with `python3 -m http.server 8739 --bind 127.0.0.1 --directory web` and open [localhost](http://127.0.0.1:8739/). The preview uses the saved issue. The hosted dashboard reads the latest cloud run.
+
+| Optional check | Requirements | Command |
+| --- | --- | --- |
+| Basketball source consistency | R with dplyr | `Rscript --vanilla test_nba_sources.R` |
+| Navigation, prices and logo fallbacks | Playwright, Chrome, local preview, network access to ESPN | `node check_web.cjs` |
+| Chart values, comparison and keyboard navigation | Playwright, Chrome and local preview | `node check_trend.cjs` |
+
+## System overview
+
+| Component | Entry points | Responsibility |
+| --- | --- | --- |
+| Collection | [cloud_data.mjs](cloud_data.mjs) | Match schedules and team boxes, validate final scores and reject incomplete games |
+| Forecasts | [cloud_model.mjs](cloud_model.mjs), [cloud_model_seed.py](cloud_model_seed.py) | Combine frozen prior seasons with current games and estimate uncertainty |
+| Evaluation | [cloud_score.mjs](cloud_score.mjs), [cloud_index.mjs](cloud_index.mjs) | Score closed windows and check reconstructed levels against licensed releases when available |
+| Scheduling and storage | [cloud_worker.mjs](cloud_worker.mjs), [cloud_job.mjs](cloud_job.mjs) | Schedule alarms and preserve dated issues, checks and the private paper journal in SQLite |
+| Delivery | [web](web/), [pages_mcp.py](pages_mcp.py) | Serve the static site and four public JSON routes through Cloudflare Pages |
+| Reference implementation | [daily.py](daily.py), [forecast.py](forecast.py), [study.py](study.py) | Reproduce the historical experiment and check the JavaScript model |
+
+See [operations](DAILY.md) for the alarm schedule and recovery behavior. The production job runs independently of the Mac. The [standalone replay](REPLAY.md) and [paper rules](PAPER.md) document what additional market data and permissions a trading study would require.
+
+## Historical results
+
+The 2024–25 validation season selected Paired. The table shows its 2025–26 results against a forecast of zero change. Lower root mean squared error (RMSE) means smaller misses in index points, with larger misses weighted more heavily.
 
 | Game-contribution forecast | Test blocks | Flat RMSE | Paired RMSE | Approximate 80% range coverage |
 | --- | ---: | ---: | ---: | ---: |
 | 7 days | 24 | 229.52 | 186.64 | 79.7% |
 | 28 days | 6 | 663.39 | 488.32 | 78.9% |
 
-The unit is points. The Paired model won 2024–25 validation at each horizon before the 2025–26 check. Test forecasts share games and teams. Final schedules and revised statistics introduce hindsight. The retrospective game model omits injuries, roster news, playoffs, the Cup final and qualification and title awards. It does not reconstruct published closes. Pricing a real contract also requires permissioned data and a separately verified fixing.
+These results measure game contributions. Teams share games, and historical schedules and corrected statistics introduce hindsight. The model excludes news, injuries, playoffs and milestone awards. The [economic review](RESEARCH.md) explains why forecast accuracy alone cannot establish a trading edge.
 
-- [Rules and formula](MECHANICS.md) and [market economics](MARKETS.md) cover index mechanics, contract definitions, surprise versus expected performance, short and long horizons, fees, liquidity and access restrictions.
-- [Protocol](SPEC.md), [results](STUDY.md), [1,800 validation and test rows](windows.csv) and [data sensitivity](SENSITIVITY.md) document four models, two time splits and three corrected input checks.
-- [Private replay](REPLAY.md) checks dated instrument definitions, timing, depth, net outcomes and stresses for one contract per opportunity. It has only been exercised with synthetic market records. On December 20, 2026 no launch contract had reached scheduled expiry and no reusable historical book was available.
-- [Project checkpoint](STATUS.md) records verification and unresolved work.
+- **Methods** · [Protocol](SPEC.md) · [Scoring rules](MECHANICS.md) · [Contract economics](MARKETS.md) · [Team profiles](TEAMS.md)
+- **Evidence** · [Study](STUDY.md) · [Window data](windows.csv) · [Sensitivity](SENSITIVITY.md) · [Forward test](FORWARD.md)
+- **Data quality** · [Basketball sources](NBA_SOURCES.md) · [Official index checks](RECONCILIATION.md) · [Quote permissions](DATA_ACCESS.md) · [Project history](STATUS.md)
 
-## Reproducibility
+## Data and licensing
 
-The [Cloudflare job](DAILY.md) runs independently of the Mac. [Job status and next alarm](https://cme-nba-trading.pages.dev/status.json) · [Compare two teams](https://cme-nba-trading.pages.dev/?team=NYK&peer=BOS&range=season#daily). Cloudflare Pages serves the interface and four public JSON routes. There is no paid API, order endpoint, analytics SDK or brokerage integration.
-
-The verification commands below document the completed checks. Python needs NumPy as listed in [requirements.txt](requirements.txt). The browser smoke test uses Playwright with an installed Chrome. The site itself has no build dependency.
-
-```sh
-python3 -m unittest
-python3 reproduce.py
-python3 forward.py verify
-node --test test_*.mjs
-Rscript --vanilla test_nba_sources.R
-node check_web.cjs https://cme-nba-trading.pages.dev/
-node check_trend.cjs https://cme-nba-trading.pages.dev/
-```
-
-The offline check uses the [normalized archive](basketball.json.gz). [SportsDataverse](https://github.com/sportsdataverse/sportsdataverse-data) data is adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Sources and hashes](sources.json) identify the inputs. [Import](ingest.py) fetches missing public releases to the ignored local cache, where revisions can differ from the freeze. Keep market records, credentials, raw downloads and broker exports out of version control and the deployed directory.
+The code is [MIT licensed](LICENSE). The [source manifest](sources.json) records the [SportsDataverse](https://github.com/sportsdataverse/sportsdataverse-data) inputs adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Team marks load from ESPN and belong to their respective owners. Keep credentials, raw downloads, licensed data and account records outside Git and the public site.
