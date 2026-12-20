@@ -1,5 +1,6 @@
 import { names } from './logos.mjs'
-import { contractCosts, price, schedule } from './pricing.mjs'
+import { contractCosts, costPoints, price, schedule } from './pricing.mjs'
+import { ranges } from './ranges.mjs'
 
 const sum = fixtures => fixtures.reduce((total,f)=>total+f.change,0)
 
@@ -37,7 +38,17 @@ function evaluate(row, costs, quote) {
     }
     // Keep the original side and costs when zeroing out its most favorable game.
     const stress = driver ? price({ ...inputs, fair:row.base+sum(row.fixtures.filter(f=>f!==driver)) })[side] : null
-    return { ...row, ...net, best, side, driver, stress }
+    const cost = costPoints(inputs)
+    const hurdles = row.games ? {
+      long:(inputs.ask-row.base+cost)/row.games,
+      short:(inputs.bid-row.base-cost)/row.games,
+    } : null
+    const band = ranges[row.games]
+    const tails = band ? {
+      low:price({ ...inputs, fair:row.fair+band.low }),
+      high:price({ ...inputs, fair:row.fair+band.high }),
+    } : null
+    return { ...row, ...net, best, side, driver, stress, hurdles, tails }
   } catch (error) {
     if (!(error instanceof RangeError)) throw error
     return { ...row, error:error.message }

@@ -65,6 +65,36 @@ test('rejects invalid dates, unmatched closes and broken schedules before pricin
 })
 
 // All quotes and costs below are synthetic.
+test('derives per-game hurdles from executable sides and re-prices both tails after costs', () => {
+  const quotes = { ATL: { bid: '8013', ask: '8015' }, DAL: { bid: '8037', ask: '8039' } }
+  const rows = scan(issue, close, '2026-12-22', { size: 'micro', fee: '.30', slip: '2' }, quotes)
+  const a = team(rows, 'ATL')
+  assert.equal(a.games, 1)
+  assert.deepEqual(a.hurdles, { long: 8020 - a.base, short: 8008 - a.base })
+  assert(Math.abs(a.tails.low.short - a.short - 12.0853306) < 1e-8)
+  assert(Math.abs(a.tails.high.long - a.long - 12.3282259) < 1e-8)
+  assert(a.tails.high.short < 0 && a.short > 0)
+  assert.equal(team(rows, 'DAL').hurdles, null)
+  assert.equal(team(rows, 'DAL').tails, null)
+  assert.equal(team(rows, 'BOS').hurdles, undefined)
+})
+
+test('a thin cohort has break-even arithmetic but no borrowed scenario', () => {
+  const [r] = scan(issue, close, '2027-01-17', zero, { BKN: { bid: '5999', ask: '6000' } })
+  assert(r.games > 14)
+  assert.equal(r.tails, null)
+  assert.equal(r.hurdles.short, (5999-r.base)/r.games)
+})
+
+test('standard and Micro costs convert to different thresholds on the same games', () => {
+  const quote = { BOS: { bid: '9106', ask: '9108' } }
+  const row = size => scan(issue, close, '2026-12-26', { size, fee: '.30', slip: '2' }, quote)[0]
+  const a = row('standard'), m = row('micro')
+  assert(a.games > 1)
+  assert(Math.abs(a.hurdles.short * a.games - (9106 - 2.03 - a.base)) < 1e-9)
+  assert(Math.abs((m.hurdles.long - a.hurdles.long) * a.games - 2.97) < 1e-9)
+})
+
 test('crosses each spread, charges costs and keeps the original side when its strongest game is removed', () => {
   const [bos, bkn] = scan(issue, close, '2026-12-26', { size: 'micro', fee: '.30', slip: '2' }, {
     BOS: { bid: '9106', ask: '9108' }, BKN: { bid: '5998', ask: '6000' },

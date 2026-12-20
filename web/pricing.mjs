@@ -15,6 +15,12 @@ export function contractCosts({ size, fee, slip }) {
   return { units, costs }
 }
 
+// The same fee buys fewer index points on a larger contract.
+export function costPoints(inputs) {
+  const { units, costs } = contractCosts(inputs)
+  return costs / (scale * units)
+}
+
 // One hypothetical contract held to financial settlement. Costs are totals per contract.
 export function price({ fair, bid, ask, fee, slip, size }) {
   const { units, costs } = contractCosts({ size, fee, slip })
