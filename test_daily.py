@@ -211,6 +211,17 @@ class DailyOutcomeTest(unittest.TestCase):
         self.assertEqual(result["teams"]["BOS"]["parts"]["Result"],50)
         self.assertEqual(result["teams"]["DEN"]["actual"],-75)
         self.assertNotIn("Adjusted",result["mae"])
+        for t in self.issued["teams"]:
+            t["7"]["benchmarks"]=dict(Drift=0,Form=1,Adjusted=2)
+            for f in t["7"]["fixtures"]:
+                f["benchmarks"]=dict(Drift=0,Form=1)
+        with self.assertRaisesRegex(ValueError,"Partial"):
+            score_window(self.issued,self.slate,self.observed,1,date(2027,4,12))
+        for t in self.issued["teams"]:
+            for f in t["7"]["fixtures"]:
+                f["benchmarks"]["Adjusted"]=2
+        self.assertEqual(score_window(self.issued,self.slate,self.observed,1,date(2027,4,12))
+                         ["mae"]["Adjusted"],73.5)
         with self.assertRaises(ValueError):
             score_window(self.issued,self.slate,self.slate,1,date(2027,4,12))
         with self.assertRaises(ValueError):

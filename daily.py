@@ -164,7 +164,9 @@ def score_games(issued, games):
         raise ValueError("Missing game-day outcome")
     scores = dict(start=issued["start"],days=1,activeTeams=len(rows),teams=rows,mae=None,rmse=None)
     if rows:
-        models = set(next(iter(rows.values()))["estimates"])
+        models = {"Flat","Paired"}
+        if any("benchmarks" in t["7"] for t in issued["teams"]):
+            models.update({"Drift","Form","Adjusted"})
         if any(set(row["estimates"])!=models for row in rows.values()):
             raise ValueError("Partial game-day baselines")
         scores.update(mae={},rmse={})
