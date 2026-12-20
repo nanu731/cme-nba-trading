@@ -246,11 +246,11 @@ def features(games, boxes, reports, origins):
         yield start, days, x, audit, segment
 
 
-def predict(training, future):
+def predict(training, future, variants=VARIANTS):
     """Fit each variant on its own earlier pregame features, using both game sides."""
     result = {}
     y = np.concatenate([v for _, v in training])
-    for name in VARIANTS:
+    for name in variants:
         x = np.vstack([m[name] for m, _ in training])
         center, scale = x.mean(axis=0), x.std(axis=0)
         scale[scale < 1e-9] = 1
