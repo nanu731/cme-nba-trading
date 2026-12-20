@@ -12,7 +12,7 @@ Courtline forecasts how regular-season games could change the FutureSports perfo
 - [Scanner](https://cme-nba-trading.pages.dev/#scanner) ranks all teams with a bid, ask and explicit costs for one fixing. Switch between 1–7 and 8–28 days, then sort by long, short or the better side. Select a team to see its break-even levels, shared games and one-game stress test. [Research and evidence](RESEARCH.md#steve-eisman-and-the-manual-scanner) explain the assumptions.
 - [Index checks](https://cme-nba-trading.pages.dev/#checks) show the arithmetic behind each estimate and whether an official comparison is possible. [Calendar](https://cme-nba-trading.pages.dev/#calendar) isolates the games between two hypothetical settlement dates.
 - [Archive](https://cme-nba-trading.pages.dev/#outlook) includes the price calculator. A buyer pays the ask and a seller receives the bid. The calculator uses the entered costs and slippage. Each point is worth $0.10 on a Micro or $10 on a standard contract.
-- [Backtest](https://cme-nba-trading.pages.dev/#backtest) compares the player and team forecasts by horizon and team. [Forward](https://cme-nba-trading.pages.dev/#forward) pairs the 60 sealed Rotation forecasts with the original Paired predictions made before play.
+- [Backtest](https://cme-nba-trading.pages.dev/#backtest) compares player and team forecasts, including [rosters, minutes and recent trades](DEPTH.md) across six four-week periods. [Forward](https://cme-nba-trading.pages.dev/#forward) pairs the 60 sealed Rotation forecasts with the original Paired predictions made before play.
 
 ## Verify a checkout
 
@@ -48,6 +48,7 @@ For a local preview, serve the checked-in snapshots with `python3 -m http.server
 | Delivery | [web](web/), [pages_mcp.py](pages_mcp.py) | Serve the static site and four public JSON routes through Cloudflare Pages |
 | Reference implementation | [daily.py](daily.py), [forecast.py](forecast.py), [study.py](study.py) | Reproduce the historical experiment and check the JavaScript model |
 | Player research | [rotation.py](rotation.py), [rotation_study.py](rotation_study.py), [rotation_forward.py](rotation_forward.py) | Project minutes and lineup matchups, compare forecasts and verify the separate player issue |
+| Roster research | [depth.py](depth.py), [depth_study.py](depth_study.py), [depth_score.py](depth_score.py) | Estimate participation and minutes, then measure the impact of roster changes across the season |
 
 See [operations](DAILY.md) for the alarm schedule and recovery behavior. The production job runs independently of the Mac. The [standalone replay](REPLAY.md) and [paper rules](PAPER.md) document what additional market data and permissions a trading study would require.
 
@@ -61,6 +62,8 @@ The 2024–25 validation season selected Paired. The table shows its 2025–26 r
 | 28 days | 6 | 663.39 | 488.32 | 78.9% |
 
 The separate [Rotation study](ROTATION.md) tested 15 combinations of three models. Rotation alone reduced 2025–26 test RMSE to 181.04 and 468.73. Most of the improvement came in the final four weeks. This was a retrospective experiment on a season we had seen. Daily and the scanner still use Paired while both models face a new [forward test](FORWARD.md).
+
+The [Depth follow-up](DEPTH.md) reduced misplaced minutes by 9.64% at seven days and 9.98% at 28 days. Index RMSE rose to 181.35 and 474.44. Neither horizon passed the consistency checks. The original forecasts remain in place.
 
 These results measure game contributions. Teams share games, and historical schedules and corrected statistics introduce hindsight. Paired excludes injuries. Both models exclude playoffs and milestone awards. The [economic review](RESEARCH.md) explains why forecast accuracy alone cannot establish a trading edge.
 

@@ -2,6 +2,14 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Rotation roster and minutes follow-up
+
+Resumed from d1e4ca7 on main. The ECC council led to [prespecified checks](SPEC.md#depth--roster-and-minutes-experiment) in ea2bf6c and 176d9f5. Separate agents assembled NBA movements, opening rosters and evaluation, followed by independent timing, method and numerical audits. The review caught same-day sender attribution and distinguished a 0:00 appearance from an absent player. The [full results](DEPTH.md) and 1,800 matched forecasts in 5231556 retain negative results.
+
+- Depth reduced misplaced minutes by 9.64% and 9.98%. Weekly minutes improved across all six four-week periods. The 28-day reduction fell to 0.31% after excluding the first four weeks. Index RMSE rose versus Rotation at both horizons. Neither passed. Keep the original December 21 forecasts and daily Paired scanner. Any further test of new-club roles and current availability needs a fresh period.
+- Full replay matched the archived outputs and every original Rotation control. Both original studies and 60 sealed forecasts reproduced. A clean checkout passed 96 Python tests, 57 Node tests and both R checks. The data audit matched 2,065 of 2,066 opening entries. Transaction dates lack first-publication timestamps. Private captures are required for a new fit.
+- [Cloudflare Pages release 18d7d139](https://18d7d139.cme-nba-trading.pages.dev/#backtest) serves 2a92bbc. Both browser suites passed locally and in production at five widths. Verified eight deployed assets byte for byte, the December 21 15:05 UTC alarm, 30 missing quotes and no decisions. No Worker, dependency, broker or paid service changes. The next existing forward checks remain December 28 and January 18, subject to complete matching results.
+
 ## Independent player model
 
 Resumed on main at 72767bc. The ECC council recorded the [comparison protocol](SPEC.md#rotation-challenger--december-20-2026) in db46ee5 before scoring. Agents worked separately on participant boxes, injury cutoffs and evaluation. Independent reviewers checked identity, time boundaries, numerical results and delivery. See the [research and data limits](ROTATION.md) and [forward protocol](FORWARD.md).
