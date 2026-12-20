@@ -23,18 +23,21 @@ check_finals <- function(schedule, boxes, plays, nba = NULL) {
     filter(type_text == "End Game") |>
     transmute(game_id, pbp_home = home_score, pbp_away = away_score, v3_game_id)
   games <- finals |>
-    select(game_id, game_date, home_score, away_score) |>
+    select(game_id, game_date, home_score, away_score, status_period) |>
     left_join(ends, by = "game_id", relationship = "one-to-one") |>
     mutate(espn_ok = pbp_home == home_score & pbp_away == away_score, nba_ok = NA)
   if (!is.null(nba)) {
     last <- nba |>
       filter(action_type == "period", sub_type == "end", period >= 4) |>
       slice_max(order_index, n = 1, by = game_id) |>
-      transmute(v3_game_id = game_id, nba_home = as.integer(score_home),
+      transmute(v3_game_id = game_id, nba_period = period, nba_home = as.integer(score_home),
                 nba_away = as.integer(score_away))
     games <- games |>
       left_join(last, by = "v3_game_id", relationship = "one-to-one", na_matches = "never") |>
-      mutate(nba_ok = nba_home == home_score & nba_away == away_score)
+      mutate(nba_ok = case_when(
+        nba_period < status_period & nba_home == nba_away ~ NA,
+        TRUE ~ nba_period == status_period & nba_home == home_score & nba_away == away_score
+      ))
   }
   # Optional NBA coverage is reported separately. Withhold any observed conflict.
   eligible <- games |> filter(espn_ok, is.na(nba_ok) | nba_ok)

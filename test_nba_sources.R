@@ -28,6 +28,16 @@ stopifnot(identical(checked$games$espn_ok, c(TRUE, FALSE, TRUE)),
           identical(checked$teams$game_id, c(1L, 1L)), all(checked$teams$poss == 1))
 stopifnot(nrow(check_finals(schedule, boxes, plays)$teams) == 4)
 
+# An overtime game has no NBA final yet if the last posted period is regulation.
+overtime <- schedule
+overtime$status_period[3] <- 5
+regulation <- nba
+regulation$score_home[2] <- 96
+partial <- check_finals(overtime, boxes, plays, regulation)
+stopifnot(is.na(partial$games$nba_ok[3]), nrow(partial$teams) == 4)
+completed <- rbind(regulation, transform(nba[2, ], period = 5, order_index = 8))
+stopifnot(identical(check_finals(overtime, boxes, plays, completed)$games$nba_ok[3], FALSE))
+
 fails <- function(expr) inherits(try(expr, silent = TRUE), "try-error")
 stopifnot(fails(check_finals(schedule, boxes[-1, ], plays)),
           fails(check_finals(schedule, boxes, rbind(plays, plays[3, ]))))

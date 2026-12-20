@@ -55,6 +55,8 @@ def bridge(row, summary):
     for entry in summary["boxscore"]["teams"]:
         side = entry["homeAway"]
         stats = {s["name"]: s["displayValue"] for s in entry["statistics"]}
+        if len(stats) != len(entry["statistics"]):
+            raise ValueError("Duplicate statistic in team box")
         if entry["team"]["abbreviation"] != row[side+"_abbreviation"]:
             raise ValueError("Box is for the wrong team")
         boxes.append(dict(

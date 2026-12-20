@@ -29,6 +29,12 @@ class BridgeTest(unittest.TestCase):
                             boxscore=dict(teams=teams),
                             plays=[dict(type=dict(text="End Game"),homeScore=110,awayScore=108)])
 
+    def test_duplicate_stat_cannot_replace_a_valid_box_value(self):
+        stats = self.summary["boxscore"]["teams"][0]["statistics"]
+        stats.append(dict(name="steals", displayValue="9"))
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            bridge(self.schedule, self.summary)
+
     def test_final_is_cross_checked_against_last_play(self):
         row, boxes = bridge(self.schedule, self.summary)
         self.assertEqual(row["home_score"],"110")
