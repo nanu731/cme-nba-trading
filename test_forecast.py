@@ -39,3 +39,30 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(output["BOS"]["games"], 2)
         games[1] = game("2024-11-02", AWAY, HOME)
         self.assertEqual(output, project(games, "2024-11-02", 7))
+
+    def test_adjusted_model_uses_venue_not_future_result(self):
+        from forecast import project
+        # Alternating hosts win identical games. Team ability is balanced.
+        games = []
+        for day in range(1, 21):
+            row = game(f"2024-11-{day:02d}")
+            if day % 2:
+                row.update(home="DEN", away="BOS")
+            games.append(row)
+        future = game("2024-11-21", None, None)
+        at_home = project(games + [future], "2024-11-21", 7)
+        neutral = project(games + [dict(future, neutral=True)], "2024-11-21", 7)
+        self.assertGreater(at_home["BOS"]["Adjusted"], neutral["BOS"]["Adjusted"])
+        self.assertAlmostEqual(neutral["BOS"]["Adjusted"], -1.5, delta=1)
+        self.assertLess(at_home["DEN"]["Adjusted"], 0)
+        self.assertEqual(project(games, "2024-11-21", 7)["DEN"]["Adjusted"], 0)
+
+    def test_paired_model_shares_strength_and_only_sees_scheduled_rest(self):
+        from forecast import project
+        fixture = game("2024-11-02", None, None)
+        source = [game("2024-11-01"), fixture, game("2024-11-03", None, None)]
+        output = project(source, "2024-11-02", 7)
+        self.assertEqual(output["DEN"]["fixtures"][1]["rest"], 0)
+        self.assertAlmostEqual(output["BOS"]["Paired"] + output["DEN"]["Paired"], -6)
+        with self.assertRaises(ValueError):
+            project([fixture], "2024-11-02", 7)

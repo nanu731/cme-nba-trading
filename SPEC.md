@@ -21,3 +21,7 @@ Use Matt Pocock's vertical tests and parallel standards and specification review
 5. Give the browser operator a direct path from team comparison to projections, uncertainty, cost scenarios and verification. Test narrow, wide, keyboard, missing inputs and calculation consistency. Deploy only reviewed static assets, push the scoped commits to the requested repository and verify both destinations.
 
 The live release remains a separate decision. It would require explicit authorization, rights, reconciled forward paper performance, margin and loss limits, exposure controls, duplicate prevention, reconciliation and a tested stop mechanism.
+
+### Frozen estimator choices
+
+Use independent non-overlapping blocks within each horizon starting on opening day. Drop the partial last block. Include all teams, with a separate check for inactivity. Use trailing 20 game contributions, no change, and two weighted linear models. Both regressions use an intercept, signed home venue, a signed advantage when only the opponent played yesterday, 150 calendar days of half-life and ridge penalty 12 except the intercept. Adjusted estimates separate offensive-side and opponent effects on total contributions. Paired uses one coefficient per team, subtracting the opponent's. These are fixed research choices. Use empirical validation residual deciles scaled by the square root of game count, evaluate coverage on the held-out year, and label them approximate. Rank by validation RMSE only. Preserve negative or weak results.
