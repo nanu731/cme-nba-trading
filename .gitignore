@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Keep local research data, deployment state and paper records off the public site.
+.wrangler/
+private/
+node_modules/
