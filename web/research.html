@@ -68,10 +68,12 @@
             <tr class="highlight"><th scope="row">Paired</th><td>186.64</td><td>488.32</td></tr>
             <tr><th scope="row">Adjusted</th><td>187.56</td><td>490.00</td></tr>
             <tr><th scope="row">Last 20 games</th><td>203.69</td><td>554.02</td></tr>
+            <tr><th scope="row">League drift</th><td>228.71</td><td>659.32</td></tr>
             <tr><th scope="row">No change</th><td>229.52</td><td>663.39</td></tr>
           </tbody>
         </table>
         <div>
+          <p>Paired beat Adjusted in 13 of 24 weekly blocks and three of six four-week blocks. Omitting the four weeks starting March 10 changes the winner. The original study keeps that period.</p>
           <p>Lower RMSE means smaller errors in points, with extra weight on large misses. The estimated 80% ranges covered 79.7% of weekly outcomes and 78.9% of four-week outcomes. <a href="/#backtest">Explore the backtest</a></p>
           <p>The separate <a href="/#forward">forward forecasts</a> for all 30 teams were frozen before both windows opened on December 21, 2026. Results are pending.</p>
         </div>
@@ -89,6 +91,22 @@
           <p><strong>Return on investment remains untested.</strong> As of December 20, 2026, the study had no authorized historical order book or completed contract replay.</p>
           <p>The paper trading log records missing quotes separately. Without permission to capture bids and asks, it skips the decision and assumes no fill. Profit or loss remains unknown.</p>
           <p>Margin calls can force an early exit. <a href="https://robinhood.com/us/en/learn/articles/sports-performance-index-futures/">Futures losses can exceed deposits.</a></p>
+        </div>
+      </section>
+      <section class="paper">
+        <div>
+          <h2>What changes between fixings?</h2>
+          <p>The <a href="/#calendar">calendar</a> splits a frozen schedule at two dates. A game before both fixings contributes to both levels. Its direct effect cancels in the difference. A game between them affects only the later level.</p>
+          <p>Buying the later Micro and selling the earlier one costs the later ask minus the earlier bid in points. The reverse receives the later bid minus the earlier ask. Each scenario assumes one of each, held to its own settlement. Late scores, rule changes, interim margin calls and partial execution can all change the economics.</p>
+          <p>The dates are hypothetical. <a href="https://www.cmegroup.com/rulebook/CME/I/26.pdf#page=2">Weekly Micro contracts</a> use Tuesday of the following week. Monthlies use the first trading day of the following month. Both target the 9 a.m. Chicago index close, subject to publication rules.</p>
+        </div>
+      </section>
+      <section class="paper">
+        <div>
+          <h2>Why daily marks stay out</h2>
+          <p>The <a href="https://www.cftc.gov/filings/ptc/ptc11302660243.pdf#page=20">NBA product filing</a> describes a 9:59–10 a.m. Central settlement window. The <a href="https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/1962835973">CME operational guide</a> gives 9:14–9:15 a.m. for the lead month. The fallback rules also differ.</p>
+          <p>Both allow marks without a transaction during that minute. Courtline leaves the applicable rule unresolved. It uses neither mark as a bid, ask or fill.</p>
+          <p>Before judging a forecast, match the official publication, scoring version and corrections to the same team and fixing. An unresolved mismatch blocks a market conclusion.</p>
         </div>
       </section>
     </div>
