@@ -36,7 +36,7 @@ def origins(games):
     return dates
 
 
-def generate():
+def blocks(extra=()):
     games, _ = _frozen_inputs()
     raw = gzip.decompress((ROOT / "private/players.json.gz").read_bytes())
     injury = (ROOT / "private/injuries.csv").read_bytes()
@@ -44,9 +44,14 @@ def generate():
         raise ValueError("Expected the frozen player and injury captures")
     reports = read_reports(csv.DictReader(injury.decode().splitlines()))
     dates = origins(games)
-    training, until, rows = defaultdict(list), {}, []
+    dates.update({key: "forward" for key in extra})
     for start, n, x, audit, segment in features(games, json.loads(raw), reports, dates):
-        split = dates[start, n]
+        yield dates[start, n], start, n, x, audit, segment
+
+
+def generate():
+    training, until, rows = defaultdict(list), {}, []
+    for split, start, n, x, audit, segment in blocks():
         if n in until and start < until[n]:
             raise ValueError("Training window overlaps a prediction")
         until[n] = (date.fromisoformat(start) + timedelta(days=n)).isoformat()
