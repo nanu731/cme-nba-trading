@@ -2,6 +2,32 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Cloud migration and team charts
+
+- Resumed from 23a331b. [Production](https://cme-nba-trading.pages.dev/) uses Worker c896e9c and [Pages release 630b04fa](https://630b04fa.cme-nba-trading.pages.dev/) at be3bdcd. Cloudflare MCP lacked Workers Editor access. With explicit approval, deployed the Worker and its SQLite Durable Object via existing Wrangler. MCP published Pages and independently confirmed the Worker, namespace, zero cron slots consumed and successful deployment. No dependencies or paid plans added.
+- The five free cron slots were occupied. [Durable Object alarms](https://developers.cloudflare.com/durable-objects/api/alarms/) handle the [daily job](DAILY.md) at 10:05, 10:15 and 11:15 Eastern. The first alarm at 06:43 UTC completed on Cloudflare, using 414 regular-season finals. [Live status](https://cme-nba-trading.pages.dev/status.json) confirmed the next alarm for December 20, 15:05 UTC. It has yet to fire at this checkpoint. Verified that all four public JSON routes reach the Worker, match expected data and return no-cache responses. Six attempted private paths returned 404. Disabled and unloaded only the Mac Courtline LaunchAgent. Its journal and forecast matched the preserved originals byte for byte.
+- The first issue and null-quote paper journal migrated intact. With no licensed quotes or official index file, all 30 quotes remain missing, zero fills are simulated and the 180 team-date observations have no official pairs. No returns measured. The [data-access limits](RECONCILIATION.md) remain. The R audit and authorized-input replay tools remain offline. The active no-entitlement journal, model, scoring, reconstructed closes and gap checks run in Cloudflare.
+- Compared 13,901 numeric forecast fields across five dates against Python, with maximum difference below 1.4 × 10⁻¹². Six historical score reports and two synthetic forward reports agreed within 7 × 10⁻¹³. Simulated season testing yielded 113 issues, 113 journal dates and 306 daily scores. These are implementation tests. The first live one-day outcome is due December 21. Independent review found excessive CSV parser memory, duplicate gap risk on retries, missing baseline and season-end chart handling. Corrected each. The revised parser used about 15 MB after garbage collection for the captured schedule, down from 129 MB.
+- Passed 49 Python and 47 Node tests, R checks, offline reproduction, local and production Chrome tests. Checked 30 ESPN logos, team names on image failure, 62 dates, comparing teams, irregular data, calendar, stale states, keyboard and touch interactions and five widths down to 320 pixels. The chart starts with a 7,500 pregame baseline on October 19, then 61 reconstructed closes. It distinguishes game forecasts, movement and historical levels. No quote or investment performance series was substituted.
+
+### Interface and performance review
+
+The first decision is which team to inspect and how much its index changed. The team view now leads with a selectable estimate, daily movement bars and a peer comparison, leaving the current forecast visible. Interaction references include [Yahoo Finance](https://en-global.help.yahoo.com/kb/SLN24677.html), [Robinhood](https://robinhood.com/us/en/support/articles/using-charts/) and [TradingView](https://www.tradingview.com/support/solutions/43000543053-compare-see-how-symbols-perform-side-by-side/). Team marks are served by the [ESPN CDN](https://a.espncdn.com/i/teamlogos/nba/500/bos.png).
+
+| Final production Chrome trace | Observed | Assessment |
+| --- | ---: | --- |
+| Largest contentful paint | 503 ms | Good in this unthrottled reload |
+| Cumulative layout shift | 0.00 | Good in this reload |
+| Time to first byte | 47 ms | Lab observation |
+| Interaction to next paint | Unavailable | No field data or user interaction trace |
+
+DevTools recorded 41 requests, including all four dynamic routes with HTTP 200. No estimated paint savings from changing CSS delivery. The static site uses native modules and SVG. Independent snapshots load in parallel. [Web Vitals guidance](https://web.dev/articles/vitals) distinguishes field evidence from individual traces.
+
+- `web/trend.mjs:54` — Season now includes the opening baseline. Verified New York at −46 points on December 19.
+- `web/trend.mjs:199` — Team selection scrolls focus into view. Verified at 320 × 640.
+- `web/app.mjs:35` — Forecast horizon persists separately from historical range.
+- `web/logos.mjs:13` — ESPN mappings verified for all teams. Mobile tables can display the logo alone, with full names in the accessibility tree and on image failure.
+
 ## Daily index checks and settlement review
 
 - Resumed at 5ed5ef0. The [seven NBA filings](MARKETS.md#daily-settlement-evidence) agree on 09:59–10:00 CT. The older procedure linked from CME's FAQ instead uses 09:14–09:15 CT for the lead month. Use the NBA filing as launch evidence. Wait for written confirmation about operational marks. The next-day 09:00 CT index publication, final fixing and executable prices are separate.

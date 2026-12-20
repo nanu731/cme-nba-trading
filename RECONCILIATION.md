@@ -12,15 +12,19 @@ An inquiry to CME requests the exact NBA product, confirmation of zero total cos
 
 ## What the job checks
 
-- At each successful [daily run](DAILY.md), [the comparison code](reconcile.py) rebuilds every day from the December 14 launch label through yesterday, stopping at April 11. The first close includes prior 2026–27 games. It checks paired boxes, the complete 82-game slate for each team and the number of finals against the sealed issue. Retries use that day's frozen basketball inputs and recheck any authorized releases.
+- At each successful [daily run](DAILY.md), [the cloud comparison](cloud_index.mjs) rebuilds every day from the December 14 launch label through yesterday, stopping at April 11. The first close includes prior 2026–27 games. It checks paired boxes, the complete 82-game slate for each team and the number of finals against the sealed issue. Retries use that day's frozen basketball inputs and recheck any authorized releases.
 - Add regular-season contributions and the Cup Final adjustment to 7,500. The December 11 Cup Final appears once, separately from the regular-season model. Boston received +392 including the title and San Antonio −104. The December 18 estimates were 9,043 and 9,423 respectively. These are calculations from our basketball capture.
 - The [administrator's publication schedule](https://futuresports.com/docs/fspi-index-calculation-and-publication-schedule.pdf#page=2) uses 09:00 Chicago time the next calendar day, including weekends. Before that time every team is pending. The calculation groups games by Eastern game date and assumes timely official results. It lacks authoritative confirmation times. Later statistical corrections can change reconstructed history. Check publication timing, version and awards before attributing any discrepancy to a calculation error.
 - The [December 31 amendment filing](https://www.cftc.gov/filings/orgrules/rules12152670557.pdf) has a redacted appendix. Comparisons scheduled for publication on or after that date stay provisional pending confirmation. Courtline withholds a verdict for the last regular-season close because the qualification awards require separate evidence. Play-In and playoff closes are outside this job.
 - For a valid pair, subtract the official level from the estimate using integer hundredths of one index point. Any nonzero difference, including 0.01 point, triggers a private alert. Positive means our estimate was higher. The unit is independent of contract size. A numerical match alone cannot certify the methodology.
 
-## Private records
+## Active Cloudflare records
 
-The active directory is `~/Library/Application Support/Courtline/private/records/`. Files here remain outside Git and Cloudflare. The format below is Courtline's local input contract. CME's delivery schema is unconfirmed.
+The [scheduled job](DAILY.md) keeps normalized inputs and dated versions in private SQLite storage. It checks `grant` for active permission before reading a normalized array under `official/YYYY-MM-DD`. Rows follow the field definitions below. UTC timestamps allow up to milliseconds. The cloud version would also need explicit permission for cloud processing. No grant, release, download integration or public write endpoint exists. Private discrepancies are stored under `latestAlerts` and retained with dated reports under `report/<UTC timestamp>`. A gap is never treated as an agreement.
+
+## Original offline format
+
+The retained Mac directory is `~/Library/Application Support/Courtline/private/records/`. Raw capture files here remain outside Git and Cloudflare. The format below is Courtline's local input contract. CME's delivery schema is unconfirmed.
 
 | Path | Meaning |
 | --- | --- |
@@ -29,4 +33,4 @@ The active directory is `~/Library/Application Support/Courtline/private/records
 | `checks-latest.json` | Last successful report, dates, inputs, statuses and signed `differenceCents` in hundredths of a point. The `alerts` list identifies discrepancies. A warning also appears in the private daily log. |
 | `checks/<digest>.json` | Each distinct report, including the input audit digest and available release hashes. A changed release or reconstructed result preserves the earlier report. |
 
-Missing symbols remain missing. Duplicate entries invalidate that team. Malformed rows, wrong dates, non-index symbols or publication outside the time window invalidate the release. Compare any corrected version separately. The [public output](web/checks.json) contains at most seven dates of estimates and availability indicators. It excludes official levels, differences, agreement, release identifiers and license evidence. The public timestamp reflects the last published snapshot. Identical reruns refresh the private check time only.
+Missing symbols remain missing. Duplicate entries invalidate that team. Malformed rows, wrong dates, non-index symbols or publication outside the time window invalidate the release. Compare any corrected version separately. The [public output](web/checks.json) contains at most seven dates of estimates and availability indicators. It excludes official levels, differences, agreement, release identifiers and license evidence. The public timestamp reflects the latest successful cloud check. The chart separately shows regular-season history starting at the opening baseline.

@@ -2,7 +2,11 @@
 
 **No live quote entitlement is configured.** The normal result is one gap per team, each with a null quote and the reason `no_entitlement`. A missing quote says nothing about whether anyone traded. There are no orders, fill records or returns. See the [access review](DATA_ACCESS.md).
 
-## Daily record
+## Active Cloudflare journal
+
+[The cloud job](cloud_job.mjs) implements the current no-entitlement policy in [private storage](DAILY.md). Its first write to `paper/YYYY-MM-DD` preserves the whole 30-team batch on a failed collection or a successful issue. A retry cannot replace it. The original December 20 batch was migrated intact. Only coverage counts go to the dashboard. No executable book, live connection or simulated fills are configured. A future authorized strategy would require separate validation before enabling the private replay engine in the cloud.
+
+## Offline journal and authorized replay protocol
 
 [paper.mjs](paper.mjs) takes an existing private directory and a frozen daily forecast file as its two arguments under Node 24. The directory belongs outside this checkout or under its ignored `private/` folder. Keep it separate from the historical replay inputs. The program has no network client. It writes only the local journal and a temporary lock.
 

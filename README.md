@@ -32,7 +32,7 @@ The unit is points. The Paired model won 2024–25 validation at each horizon be
 
 ## Reproducibility
 
-The daily Mac job publishes selected static assets, the latest public forecast and index coverage to Cloudflare Pages through Cloudflare MCP. Publication is independent of pushing Git. There is no paid API, order endpoint, analytics SDK or brokerage integration.
+The [Cloudflare job](DAILY.md) runs independently of the Mac. [Job status and next alarm](https://cme-nba-trading.pages.dev/status.json) · [Compare two teams](https://cme-nba-trading.pages.dev/?team=NYK&peer=BOS&range=season#daily). Cloudflare Pages serves the interface and four public JSON routes. There is no paid API, order endpoint, analytics SDK or brokerage integration.
 
 The verification commands below document the completed checks. Python needs NumPy as listed in [requirements.txt](requirements.txt). The browser smoke test uses Playwright with an installed Chrome. The site itself has no build dependency.
 
@@ -43,6 +43,7 @@ python3 forward.py verify
 node --test test_*.mjs
 Rscript --vanilla test_nba_sources.R
 node check_web.cjs https://cme-nba-trading.pages.dev/
+node check_trend.cjs https://cme-nba-trading.pages.dev/
 ```
 
 The offline check uses the [normalized archive](basketball.json.gz). [SportsDataverse](https://github.com/sportsdataverse/sportsdataverse-data) data is adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Sources and hashes](sources.json) identify the inputs. [Import](ingest.py) fetches missing public releases to the ignored local cache, where revisions can differ from the freeze. Keep market records, credentials, raw downloads and broker exports out of version control and the deployed directory.
