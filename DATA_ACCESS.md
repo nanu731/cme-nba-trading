@@ -4,6 +4,8 @@
 
 ## What each source provides
 
+The [daily index comparison](RECONCILIATION.md) has a separate access path. CME lists zero fees for the benchmark license and feed. A signed NBA data grant and delivery instructions are still outstanding.
+
 | Source | Price or access condition | Can Courtline record live bids, asks and sizes? |
 | --- | --- | --- |
 | [CME FSPI benchmark](https://www.cmegroup.com/market-data/files/benchmark-data-fee-list-december-2026.pdf#page=11) | $0 listed license and feed fees per league | No. The team index has no futures order book. |

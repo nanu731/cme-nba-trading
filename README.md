@@ -8,6 +8,8 @@ Courtline estimates how much each NBA team could contribute to its performance i
 
 [Read the economics and forecast review](RESEARCH.md) or [compare two fixing dates](https://cme-nba-trading.pages.dev/#calendar). The calendar uses the latest issued basketball projections. It makes no claims about whether a contract is listed or executable. The Daily model comparison orders all 30 teams by the absolute gap between Paired and Adjusted.
 
+Open [Index checks](https://cme-nba-trading.pages.dev/#checks) to inspect reconstructed closes for all 30 teams. [The comparison protocol](RECONCILIATION.md) explains the pending NBA data license, the Cup Final adjustment and private discrepancy alerts. No official comparisons are available yet.
+
 1. Open **Daily** for the latest seven- and 28-day forecasts and paper coverage. The first issue used 414 current-season finals through December 19, 2026. [The daily job](DAILY.md) saves missing quotes without simulated fills. See [the access review](DATA_ACCESS.md), [paper rules](PAPER.md) and [NBA source checks](NBA_SOURCES.md).
 2. Select a team in **Archive**. Inspect the projected change, range, schedule, game history and [drivers of each team's fluctuations](TEAMS.md). This retrospective snapshot uses games through December 18, 2026.
 3. **Test a price** on the archive with hypothetical or permitted inputs. Use an all-in fee in dollars and total slippage beyond the quoted side in points. One point is worth $0.10 for a Micro or $10 for a standard. The calculator reports both sides, the strict whole-point thresholds and, where calibrated, uncertainty. No values are sent to a server.
@@ -30,7 +32,7 @@ The unit is points. The Paired model won 2024–25 validation at each horizon be
 
 ## Reproducibility
 
-The daily Mac job publishes selected static assets and the latest public forecast to Cloudflare Pages. Publication is independent of pushing Git. There is no paid API, order endpoint, analytics SDK or brokerage integration.
+The daily Mac job publishes selected static assets, the latest public forecast and index coverage to Cloudflare Pages through Cloudflare MCP. Publication is independent of pushing Git. There is no paid API, order endpoint, analytics SDK or brokerage integration.
 
 The verification commands below document the completed checks. Python needs NumPy as listed in [requirements.txt](requirements.txt). The browser smoke test uses Playwright with an installed Chrome. The site itself has no build dependency.
 
