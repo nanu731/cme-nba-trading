@@ -8,6 +8,8 @@ Resumed at 2510a93. Read the [research instructions](https://docs.google.com/doc
 
 The [matched game replay](RANGES.md) reproduced the frozen Paired estimates at common origins. It supports counts 1–14. Weekly interval score worsened and four-week score improved slightly, with low coverage at longer counts. Keep the original Daily estimates and present the matched errors as scenarios only. Verified the generated table independently of the website and passed 20 range and daily-job checks.
 
+The [Persistence test](PERSISTENCE.md) missed the threshold on both horizons and lost both validation comparisons against Rotation. An independent decimal check matched 960 metrics from the archives. Three new model tests and 30 pricing and scanner tests passed. Next, finish the practice view and verify the release.
+
 ## Rotation roster and minutes follow-up
 
 Resumed from d1e4ca7 on main. The ECC council led to [prespecified checks](SPEC.md#depth--roster-and-minutes-experiment) in ea2bf6c and 176d9f5. Separate agents assembled NBA movements, opening rosters and evaluation, followed by independent timing, method and numerical audits. The review caught same-day sender attribution and distinguished a 0:00 appearance from an absent player. The [full results](DEPTH.md) and 1,800 matched forecasts in 5231556 retain negative results.
