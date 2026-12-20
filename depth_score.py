@@ -1,6 +1,7 @@
 """Score Depth against the frozen team and player studies, with common calendar checks."""
 from collections import defaultdict
 from datetime import date, timedelta
+from itertools import combinations
 from math import fsum, isfinite, sqrt
 
 from compare_windows import _frozen_inputs, league_drift
@@ -86,6 +87,15 @@ def _slice(rows):
     return dict(n=len(rows), minutes=_minutes(rows), models=_models(rows) if rows else {})
 
 
+def _ranking(starts):
+    """Order all team pairs within each start. Ignore tied results, split predicted ties."""
+    pairs = [(a,b) for block in starts.values() for a,b in combinations(block,2)
+             if a["actual"] != b["actual"]]
+    return {m: fsum(.5 if a[m] == b[m] else
+                    (a[m] > b[m]) == (a["actual"] > b["actual"]) for a,b in pairs) / len(pairs)
+            for m in ("Paired","Rotation","Depth","Blend")}
+
+
 def qualifies(report):
     """Screen the standalone model on unrounded test metrics, separately by horizon."""
     models = report["models"]
@@ -124,7 +134,7 @@ def _horizon(validation, test):
             start = (origin + timedelta(days=offset)).isoformat()
             end = (origin + timedelta(days=offset + days - 1)).isoformat()
             rows = [r for r in test if (start <= r["start"] <= end) != omit]
-            results.append(dict(start=start, end=end, n=len(rows), **compare(rows)))
+            results.append(dict(start=start, end=end, n=len(rows), minutes=_minutes(rows), **compare(rows)))
         return results
 
     by_team = {code: compare(rows) for code, rows in teams.items()}
@@ -132,7 +142,7 @@ def _horizon(validation, test):
                   blocks=len(starts), wins=sum(_rmse(v, "Depth") < _rmse(v, "Rotation") for v in starts.values()),
                   teams=by_team, teamWins=sum(v["Depth"] < v["Rotation"] for v in by_team.values()),
                   phases=calendar(56), periods=calendar(28), omitted=calendar(28, omit=True),
-                  minutes=_minutes(test), validationMinutes=_minutes(validation),
+                  minutes=_minutes(test), validationMinutes=_minutes(validation), pairAccuracy=_ranking(starts),
                   trade=_slice([r for r in test if r["tradeGames"]]),
                   noTrade=_slice([r for r in test if not r["tradeGames"]]))
     report["qualifies"] = qualifies(report)

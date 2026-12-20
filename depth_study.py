@@ -19,8 +19,10 @@ from rotation import matchup, ordinal, predict, read_reports, target
 from rotation_study import INJURIES_SHA256, archived, origins
 
 ARCHIVE = ROOT / "depth_windows.csv"
+FORECAST_SHA = "77f0770fc74edd6aca2a7dd181c84130e07dabd4b023d761f25c70c74d01783d"
 SUMMARY = ROOT / "web/depth.json"
 SOURCES = {
+    "opening.csv": "09ea2b2d5d2e930b7e38d848f12c5cb16967a43e09786b55eab8d9b54722ac12",
     "trades.csv": "bc3d7174c3c7c5a8bc07805771342812a2a8e1cb459e4a5da751ae89d6224568",
     "signings.csv": "eb69aaf06dd0bdfcc768cd22d5bbd7d479e4b2874eb61253a7a595aeaaee3e91",
 }
@@ -60,9 +62,17 @@ def timeline(games, changes):
 
 
 def advance(h, events, pending, start, boxes):
+    last = None
     while pending and pending[0] < start:
         day, kind, row = pending
+        if last != day:
+            before = {}
+            last = day
         if kind == "game":
+            # A player can debut for the acquiring club on the recorded trade date.
+            for team in (row["home"],row["away"]):
+                for pid,*_ in boxes[day+"|"+team]:
+                    before[pid] = h.owner.get(pid)
             h.observe(row, boxes[day+"|"+row["home"]], boxes[day+"|"+row["away"]])
         elif kind == "opening":
             # Opening lists replace the prior season's membership, retaining individual rates.
@@ -70,7 +80,10 @@ def advance(h, events, pending, start, boxes):
             for pid, team in row.items():
                 h.move(day, pid, team, kind)
         else:
-            h.move(day, int(row["id"]), row["team"], kind)
+            pid = int(row["id"])
+            if kind == "trade" and before.get(pid):
+                h.traded[before[pid]] = ordinal(day)
+            h.move(day, pid, row["team"], kind)
         pending = next(events, None)
     return pending
 
@@ -170,12 +183,15 @@ def snapshot(report):
     compact = {}
     for n,r in report.items():
         compact[n] = {k:r[k] for k in ("n","blocks","wins","teamWins","phases","periods","depthWeight",
-                                        "minutes","models","qualifies")}
+                                        "minutes","models","qualifies","pairAccuracy")}
+        trade = r["trade"]
+        compact[n]["trade"] = dict(n=trade["n"], **{m:trade["models"][m]["rmse"]
+                                                     for m in ("Depth","Rotation")})
     return json.dumps(compact, separators=(",",":"), allow_nan=False)+"\n"
 
 
 def evaluate():
-    rows = list(csv.DictReader(ARCHIVE.read_text().splitlines()))
+    rows = list(csv.DictReader(checked(ARCHIVE.name,FORECAST_SHA).decode().splitlines()))
     return score(rows)
 
 

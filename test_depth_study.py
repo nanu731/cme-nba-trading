@@ -3,11 +3,21 @@ import unittest
 import numpy as np
 
 from depth import Book, Minutes
-from depth_study import advance, timeline, forecast_block, close_block
+from depth_study import advance, timeline, forecast_block, close_block, evaluate, snapshot, SUMMARY
 from test_rotation import fixture, roster
 
 
 class TestWalk(unittest.TestCase):
+    def test_archived_replay(self):
+        report = evaluate()
+        self.assertEqual(SUMMARY.read_text(), snapshot(report))
+        for days, expected, pair in (("7", 181.353, .700163), ("28", 474.439, .756705)):
+            r = report[days]
+            self.assertAlmostEqual(r["models"]["Depth"]["rmse"],expected,places=3)
+            self.assertAlmostEqual(r["pairAccuracy"]["Rotation"],pair,places=6)
+            self.assertEqual(sum(p["minutes"]["games"] for p in r["periods"]),2354)
+            self.assertFalse(r["qualifies"])
+
     def setUp(self):
         self.boxes = {"2024-11-01|ATL":roster(1), "2024-11-01|DAL":roster(20)}
 
@@ -30,6 +40,13 @@ class TestWalk(unittest.TestCase):
         advance(h,events,next(events),"2024-11-02",self.boxes)
         self.assertNotIn(1,h.pool("ATL"))
         self.assertIn(1,h.pool("ATL",False))
+
+    def test_trade_day_debut_counts_both_teams(self):
+        h = Book()
+        h.move("2024-10-31",1,"BOS","signing")
+        events = timeline([fixture()],dict(trade=[dict(date="2024-11-01", id=1, team="ATL")]))
+        advance(h,events,next(events),"2024-11-02",self.boxes)
+        self.assertEqual(set(h.traded),{"BOS","ATL"})
 
     def test_roster_replaces_former_club_but_keeps_player_history(self):
         h = Book()
