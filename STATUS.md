@@ -2,6 +2,14 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](docs/SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Morning injuries and pregame lineups
+
+Resumed from f6b0080. The [source decision and timing rules](docs/DAILY.md#injury-reports-and-starters) cover Sleeper and NBA.com. The [1,800-row replay](docs/ROTATION.md#same-day-availability-replay) compared all 17 existing labels and two fixed-fit controls. The report proxy reduced both test errors by under 0.2% at both horizons and worsened four-week validation. Keep Paired on Daily and Scanner. The live feeds and starting-five adjustment have no demonstrated performance yet.
+
+Deployed 4869977 as Worker 8aea4362 with Wrangler and [Pages e3ce7d23](https://e3ce7d23.cme-nba-trading.pages.dev/#forward) via MCP. Verified matching app and research files, public pending trial and next alarm December 21 at 15:05 UTC. All 104 Python and 73 Node tests passed, both R audits, offline reproduction, the private availability replay and both browser suites locally and on production. Preview and score UI checks used fixtures. No new dependencies or paid resources.
+
+Next verify the first morning issue and its team coverage, then check the ten-minute previews for confirmed fives. A live NBA.com sample returned 14 expected teams while six already playing were excluded. Check matched morning errors after December 28 and January 18 subject to complete inputs. Keep the original frozen December 21 comparison intact.
+
 ## Repository organization
 
 From b5e901a, moved source, scripts, Worker modules, tests, data and notes into the [reviewer map](README.md#reviewing-the-code). Run Make from the root. The three ECC reviewers checked the new import paths, release manifests and documentation. The web bundle and Worker sources are unchanged. No deployment or scheduler change was needed.
