@@ -66,6 +66,24 @@
           </table>
           <p>With 14 games, about 28 in 100 results fell outside. That’s more than we aimed for. Some games appear in several forecasts. We skip counts above 14 because we lack enough examples. Daily keeps its original ranges.</p>
         </div>
+        <details open id="availability">
+          <summary>Did morning injury reports help?</summary>
+          <p>A little. We replayed 1,800 forecasts with and without that morning’s NBA reports. Each pair used the same training history. If a player was out, Rotation split his minutes among teammates. Persistence used the revised forecast and its own previous comparison with Paired.</p>
+          <p>These are the 2025–26 errors in index points. Lower is better. RMSE gives more weight to big misses.</p>
+          <table>
+            <thead><tr><th scope="col">Model</th><th scope="col">Without</th><th scope="col">With</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Rotation · 7 days</th><td>181.36</td><td>181.04</td></tr>
+              <tr><th scope="row">Persistence · 7 days</th><td>181.43</td><td>181.11</td></tr>
+              <tr><th scope="row">Rotation · 28 days</th><td>468.89</td><td>468.73</td></tr>
+              <tr><th scope="row">Persistence · 28 days</th><td>464.63</td><td>464.33</td></tr>
+            </tbody>
+          </table>
+          <p>Each gain was under 0.2%. In 2024–25 both four-week forecasts got worse. We’d already seen both seasons. The archive can’t tell us whether today’s sources arrive in time, whether confirmed starters help or whether a trade would make money.</p>
+          <p><strong>What we check now.</strong> We check <a href="https://sleeper.com/">Sleeper</a> once a day. We accept news up to 48 hours old for today’s games. That clock tracks general player news. It can’t tell us when an injury happened or when the status changed. Forward shows when we checked.</p>
+          <p>We use confirmed lineups from <a href="https://www.nba.com/">NBA.com</a>. Expected starters don’t change the forecast. If we can’t match all five, we skip the starting group adjustment. Confirmed inactive players still sit out. If fewer than five players remain, we keep the original minutes.</p>
+          <p>On <a href="/#forward">Forward</a>, choose Morning team news to see which teams had adjustments. Pregame preview aims to check NBA.com again ten minutes before tipoff. It keeps the morning Sleeper snapshot. Only the morning forecasts count toward scores. You can cross-check <a href="https://www.espn.com/nba/injuries">ESPN</a> and <a href="https://www.realapp.com/">Real</a> by hand.</p>
+        </details>
         <details open id="persistence">
           <summary>Should we mix the models?</summary>
           <p>We tried trusting the player model, Rotation, whenever it disagreed with the team model, Paired, in the same direction twice running. Otherwise, we averaged them.</p>
@@ -141,7 +159,7 @@
           <p>Suppose a starter is out. Who gets those minutes? Rotation uses the last 14 games to estimate each player’s share. It looks at how often the likely top five started together and how the two groups match up on things like turnovers and steals.</p>
           <p>We tested 15 ways to combine Rotation with Paired and Adjusted. The 2024–25 season picked Rotation on its own for both windows. On the same 2025–26 games its RMSE was <strong>181.04 over a week and 468.73 over four weeks</strong>. We built Rotation after seeing that season’s results.</p>
           <p>The late season mattered a lot. Exclude March 10 through April 6 and the improvement over Paired falls below 1% in both cases. The scanner still uses Paired while we <a href="/#forward">compare the two forecasts on new games</a>.</p>
-          <p>We only used <a href="https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/nba_stats_player_boxscores">player stats from earlier games</a> and <a href="https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/nba_stats_injury_report">reports</a> dated by 10 a.m. Eastern on the first day. We can’t verify when those reports first reached readers. Removing reports changed the error by less than 0.2 points at both horizons.</p>
+          <p>We only used <a href="https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/nba_stats_player_boxscores">player stats from earlier games</a> and <a href="https://github.com/sportsdataverse/sportsdataverse-data/releases/tag/nba_stats_injury_report">reports</a> dated by 10 a.m. Eastern on the first day. We can’t verify when those reports first reached readers. Retraining without reports changed the error by less than 0.2 points at both horizons.</p>
         </details>
       </section>
       <section class="paper">

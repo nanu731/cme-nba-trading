@@ -277,7 +277,7 @@ function rotationPanel(report) {
       [club(code),number(s.teams[code][0],2),number(s.teams[code][1],2)]))+'</div></details></div>'+
     '<div class="paper"><div><h2>One stretch made a big difference</h2>'+
     '<p>March 10 through April 6 accounted for '+pct(s.finalShare)+' of the drop in squared error. Leave out those four weeks and the RMSE advantage falls to '+pct(1-s.earlierRmse[1]/s.earlierRmse[0]) +'.</p>'+
-    '<p><strong>Injury reports</strong> changed the minutes we expected in '+number(r.coverage.changed,0)+' of '+number(r.coverage.games,0)+' team appearances. We counted each side of a game separately. The last two rows show how Rotation did without reports or specific matchups, like steals against turnovers.</p>'+
+    '<p><strong>Injury reports</strong> changed the minutes we expected in '+number(r.coverage.changed,0)+' of '+number(r.coverage.games,0)+' team appearances. We counted each side of a game separately. The last two rows show how Rotation did when retrained without reports or matchup terms. <a href="/research.html#availability">See what happened when we skipped just the morning report.</a></p>'+
     '<p><strong>Which team gained more points?</strong> We compared every pair of teams and skipped ties in the results. Rotation got the order right '+pct(s.pairAccuracy.Rotation)+' of the time. Paired got '+pct(s.pairAccuracy.Paired)+'. Neither score tells us what a contract cost.</p>'+
     '<p>Paired still powers the scanner. <a href="#forward">Compare both models on new games</a>.</p></div></div>'
 }
@@ -304,11 +304,13 @@ function backtest() {
 let trialRequest
 async function showTrial(){
   const panel=$('#trial')
+  const newsGuide='<p>We score the morning forecasts. Pregame previews show how later lineup news could change the numbers. '+
+    '<a href="/research.html#availability">How we use Sleeper and NBA.com</a></p>'
   trialRequest??=snapshot('trial.json')
   const trial=await trialRequest
   if(trial?.pending===true && Number.isFinite(day(trial.start))){
     panel.innerHTML='<div class="ahead"><h2>Daily comparison · '+days+' days</h2><p>First run scheduled for '+
-      label(day(trial.start),true)+'. No matched forecasts yet.</p></div>'
+      label(day(trial.start),true)+'. No matched forecasts yet.</p>'+newsGuide+'</div>'
     return
   }
   const w=trial?.windows?.[days]
@@ -329,6 +331,11 @@ async function showTrial(){
   }
   const options=[]
   if(w.teams)options.push(['forecast','Forecasts'])
+  const matched=w.scored && models.every(m=>Number.isFinite(w.controlRmse?.[m])&&w.controlRmse[m]>=0)
+  const news=trial.availability
+  const stamp=at=>typeof at==='string' && Number.isFinite(Date.parse(at))?
+    new Date(at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})+' ET':'—'
+  if(w.teams && news?.teams)options.push(['news','Morning team news'],['preview','Pregame preview'])
   if(w.scored)options.push(['latest','Last scored'],['mae','Average miss'],['rmse','RMSE'])
   const status=w.teams?'Forecasts start '+label(day(trial.start),true)+'. First check '+label(day(w.due),true)+'.':
     w.due?'No complete set of three forecasts for this date.':'No full '+days+'-day window left this season.'
@@ -337,10 +344,13 @@ async function showTrial(){
     ' · Blocked '+w.blocked+'</p><p>'+status+' We score a date only when all 30 teams match the original schedule. Overlapping dates reuse games.</p>'+
     '<p>Rotation uses a fixed Dec 18, 2026 fit and daily player updates. '+
     (Number.isFinite(day(trial.playerThrough))?'Player box scores through '+label(day(trial.playerThrough),true)+'. ':'')+
-    'No live injury reports.</p>'+
+    (news?.teams?'Sleeper morning check '+stamp(news.at)+(news.sleeper?' received.':' unavailable.'):'No morning news snapshot.')+
+    '</p>'+newsGuide+
     (w.scored?'<p>Lower is better. Average miss counts every point equally. RMSE gives more weight to big misses.</p>':
       '<p>No completed comparisons yet. We’ll show errors here once a full window checks out.</p>')+'</div>'+
     (w.scored?table(['Model','Average miss','RMSE'],models.map(m=>[m,number(w.mae[m],2),number(w.rmse[m],2)])):'')+
+    (matched?'<p>Compare morning RMSE on the same dates. Did the news help?</p>'+
+      table(['Model','With news','Without news'],models.map(m=>[m,number(w.rmse[m],2),number(w.controlRmse[m],2)])):'')+
     (options.length?'<div class="toolbar"><h3>Team results</h3><label>Show <select>'+
       options.map(([key,text])=>'<option value="'+key+'">'+text+'</option>').join('')+'</select></label></div>'+
       '<div class="scroll" tabindex="0" role="region" aria-label="Thirty teams, in index points"></div>':'')
@@ -348,6 +358,22 @@ async function showTrial(){
   if(!choice)return
   choice.onchange=()=>{
     const key=choice.value, latest=key==='latest', metric=key==='mae'||key==='rmse'
+    if(key==='news'||key==='preview'){
+      const preview=key==='preview'
+      panel.querySelector('h3').textContent=preview?'Pregame · Unscored index points':'Morning · Players adjusted'
+      const rows=codes.map(c=>{
+        const r=preview?w.preview?.[c]:news.teams[c]
+        const valid=count(r?.applied)&&count(r.inactive)&&['confirmed','expected','missing'].includes(r.lineup)&&
+          (!preview||(stamp(r.at)!=='—'&&Number.isFinite(r.Rotation)&&Number.isFinite(r.Persistence)))
+        if(!valid)return [club(c),...Array(preview?6:3).fill('—')]
+        const lineup=r.fallback?'Original minutes':r.lineup==='confirmed'?(r.usedFive?'Confirmed · used':'Confirmed · five unused'):
+          r.lineup==='expected'?'Expected · ignored':'Missing'
+        return [club(c),...(preview?[stamp(r.at),signed(r.Rotation),signed(r.Persistence)]:[]),lineup,r.applied,r.inactive]
+      })
+      panel.querySelector('.scroll').innerHTML='<p>Counts show how many players we adjusted directly. A zero doesn’t mean everyone is healthy. A dash means no check is shown.</p>'+
+        table(['Team',...(preview?['Checked','Rotation','Persistence']:[]),'Starting five','Sleeper','NBA inactive'],rows)
+      return
+    }
     const heading=metric?choice.selectedOptions[0].text:label(day(latest?w.latest.start:trial.start),true)
     panel.querySelector('h3').textContent=heading+' · Index points'
     const headers=metric?['Team']:['Team','Games']

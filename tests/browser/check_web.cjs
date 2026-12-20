@@ -350,8 +350,10 @@ async function run() {
     const points={games:3,Paired:8,Rotation:12,Persistence:10}
     const totals={Paired:2,Rotation:2,Persistence:0}
     const metrics={mae:totals,rmse:totals}
-    const trial={start:'2027-01-04',playerThrough:'2027-01-02',windows:{
-      7:{due:'2027-01-11',teams:clubs(()=>points),pending:7,blocked:0,scored:1,...metrics,
+    const morning={lineup:'expected',usedFive:false,applied:1,inactive:0,fallback:false}
+    const trial={availability:{at:'2027-01-04T15:05:00Z',sleeper:true,teams:clubs(()=>morning)},start:'2027-01-04',playerThrough:'2027-01-02',windows:{
+      7:{controlRmse:totals,preview:{ATL:{...morning,lineup:'confirmed',usedFive:true,at:'2027-01-04T23:30:00Z',Rotation:17,Persistence:15}},
+        due:'2027-01-11',teams:clubs(()=>points),pending:7,blocked:0,scored:1,...metrics,
         byTeam:clubs(()=>metrics),latest:{start:'2026-12-28',teams:clubs(()=>({...points,actual:10}))}},
       28:{due:'2027-02-01',teams:null,pending:14,blocked:0,scored:0},
     }}
@@ -367,6 +369,13 @@ async function run() {
         await find('#trial select').waitFor()
         assert.match(await find('#trial').innerText(),/through Jan 2, 2027/)
         assert.equal(await find('#trial .scroll tbody tr').count(),30)
+        assert.match(await find('#trial').innerText(),/Without news/)
+        await find('#trial select').selectOption('news')
+        assert.match(await find('#trial .scroll').innerText(),/Expected · ignored/)
+        await find('#trial select').selectOption('preview')
+        assert.match(await find('#trial .scroll').innerText(),/Confirmed · used/)
+        assert.equal(await find('#trial .scroll tbody tr').count(),30)
+        assert.match(await find('#trial .scroll').innerText(),/\+17/)
         await find('#trial select').selectOption('latest')
         assert.equal(await find('#trial .scroll th').nth(2).innerText(),'Actual')
         for(const metric of ['mae','rmse']){
