@@ -38,6 +38,54 @@
           <button data-days="7">7 days</button><button data-days="28">28 days</button>
         </div>
       </div>
+      <details class="guide" data-guide="#daily" hidden>
+        <summary>How do I read this forecast?</summary>
+        <div>
+          <p><strong>1 · Look back</strong>Each team starts at 7,500 points. Wins and game stats move that score up or down. Choose 7D on the chart to see the past week.</p>
+          <p><strong>2 · Look ahead</strong>Choose 7 days at the top to see what the next week’s games could add or subtract. The range aims to cover about 8 in 10 outcomes. That’s different from the chance of a gain.</p>
+          <p><strong>3 · Check the price</strong>A strong team can still be overpriced. You need the right contract, an official starting level, a real price and all costs. Missing any of those? Skip the trade.</p>
+        </div>
+      </details>
+      <details class="guide" data-guide="#checks" hidden>
+        <summary>How close is our score to the official one?</summary>
+        <div>
+          <p><strong>Rebuild the score</strong>Start at 7,500. Add the team's regular-season points and its Cup Final adjustment. The result is our estimate for that date.</p>
+          <p><strong>Read the status</strong>Pending means the release wasn’t due when we checked. No license means we can’t read it. Missing or invalid data also leaves the difference unknown.</p>
+          <p><strong>What counts as a match?</strong>We compare the same team and date to a hundredth of a point. Private means the input stays off this page. It doesn’t tell you whether the numbers agree.</p>
+        </div>
+      </details>
+      <details class="guide" data-guide="#calendar" hidden>
+        <summary>Which games change the difference between two dates?</summary>
+        <div>
+          <p><strong>Choose two dates</strong>A fixing is the official score used to settle a contract. Pick two possible fixing dates and choose a team here. These dates are examples.</p>
+          <p><strong>Read “Added”</strong>Games counted at both dates cancel out. If the earlier total is +20 and the later one is +35, the extra games add 15 points. Check the “Later only” rows.</p>
+          <p><strong>Check both prices</strong>The market may already expect those 15 points. Compare the gap you could actually trade with the expected gap, then account for costs on both contracts.</p>
+        </div>
+      </details>
+      <details class="guide" data-guide="#outlook" hidden>
+        <summary>How do I read this older forecast?</summary>
+        <div>
+          <p><strong>Start at zero</strong>This chart adds up regular-season game points. It leaves out the 7,500 starting score and the Cup Final. Each tiny team chart has its own scale.</p>
+          <p><strong>Follow the line</strong>Solid shows past games. Dashes show the expected path. The vertical bar at the end shows a range of possible totals. The numbers above show the change from the forecast alone.</p>
+          <p><strong>Inspect the team</strong>Schedule lists upcoming games as they appeared then. Drivers shows which stats mattered. Models compares estimates. Use Test a price to try the math with hypothetical quotes.</p>
+        </div>
+      </details>
+      <details class="guide" data-guide="#forward" hidden>
+        <summary>Why save a prediction before the games?</summary>
+        <div>
+          <p><strong>Write it down</strong>We saved each prediction before the first game so we can’t change the answer after seeing the scores.</p>
+          <p><strong>Read a row</strong>Games counts the matchups. Change is the predicted gain or loss in index points. A range that crosses zero includes both gains and losses.</p>
+          <p><strong>Wait for results</strong>Once the games finish, compare the prediction with the actual change from those games. A close prediction alone tells us nothing about profit.</p>
+        </div>
+      </details>
+      <details class="guide" data-guide="#backtest" hidden>
+        <summary>How can I tell if a forecast was useful?</summary>
+        <div>
+          <p><strong>Compare with zero</strong>Flat guesses no change. Validation picked a model using older games. Test shows how it did on a different season. Lower errors mean closer guesses.</p>
+          <p><strong>Measure a miss</strong>Predicting +30 when the result is +10 misses by 20 points. MAE averages the size of misses. RMSE gives big misses more weight. Positive bias means guesses ran high on average.</p>
+          <p><strong>Check consistency</strong>A block is one stretch of games. See if leaving one out changes the winner. Coverage tells you how often the result fell inside the range. It can’t tell you a trade’s chance of winning.</p>
+        </div>
+      </details>
       <div id="outlook" class="workspace">
         <section aria-label="Compare teams" class="paper board" id="board">
           <div class="toolbar">
@@ -174,7 +222,7 @@
               <div id="calGames"></div>
               <details id="calc">
                 <summary>Test a hypothetical calendar spread</summary>
-                <p class="note">Compare one Micro at each date, both held to settlement. Use permitted inputs only. Nothing is saved or traded. The later series minus the earlier series is the spread.</p>
+                <p class="note">A spread here means the later price minus the earlier price. Try buying one later Micro at its ask and selling one earlier Micro at its bid, or the reverse. Each point is worth 10¢. Both contracts must be available together.</p>
                 <p class="note" id="pairWarning" hidden>Unchanged scoring weights assumed across an unresolved methodology notice. This calculation cannot verify settlement.</p>
                 <form id="pair" autocomplete="off">
                   <label>Earlier bid<input type="number" name="nearBid" required></label>
@@ -203,7 +251,13 @@
   <dialog id="scenario" aria-labelledby="scenarioTitle">
     <div class="identity"><h2 id="scenarioTitle">Test a price</h2><button id="close" aria-label="Close price test">×</button></div>
     <p id="target"></p>
-    <p class="note">Hypothetical settlement using a frozen forecast. Enter only values you may use. Inputs stay in this tab. No orders.</p>
+    <p class="note">Practice only. Inputs stay in this tab. No orders.</p>
+    <details class="guide">
+      <summary>How do I test a price?</summary>
+      <p><strong>Choose a score.</strong> Use the starting level for a game forecast, or enter your own estimate of the final score under “My estimate.” Match the team and expiry.</p>
+      <p><strong>Choose a side.</strong> Buying at the ask is long. It benefits from a higher final score. Selling at the bid is short. It benefits from a lower score. Slippage means getting a worse price than shown.</p>
+      <p><strong>Try an example.</strong> Suppose a Micro costs 7,500 points and finishes at 7,515. The buyer gains 15 × $0.10 = $1.50 before costs. Two points of slippage and $0.30 in fees leave $1.00. A lower finish can turn that into a loss.</p>
+    </details>
     <form id="quote" autocomplete="off">
       <label class="wide">Scenario<select name="mode"><option value="model">Game projection · hypothetical horizon</option><option value="date">Game projection to a fixing date</option><option value="own">My estimate for a specific fixing</option></select></label>
       <label class="wide" id="dateInput" hidden>Assumed fixing date (9 a.m. CT)<input type="date" name="fixing" disabled></label>

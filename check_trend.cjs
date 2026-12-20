@@ -25,6 +25,7 @@ async function run(){
     assert(days[0].rows.every(r=>r.estimate===7500))
     assert.equal(await get('#trendTeam').inputValue(),'MIN')
     assert.equal(await get('#trendPeer').inputValue(),'OKC')
+    assert.match(await get('#trendHelp').innerText(),/Both lines start at zero/)
     assert.equal(await get('#trendPlot').getAttribute('aria-valuemax'),'7')
     assert.equal(await get('#trendPlot circle').count(),2)
     for(const [code,i] of [['MIN',0],['OKC',1]]){
@@ -43,6 +44,7 @@ async function run(){
       assert.equal(await get('#trendReadout time').getAttribute('datetime'),days.at(-1).date)
     }
     await get('#trendPeer').selectOption('')
+    assert.match(await get('#trendHelp').innerText(),/Bars above zero/)
     await get('[data-period=season]').press('Enter')
     assert.equal(await get('#trendPlot circle').count(),1)
     for(const t of daily.teams){
@@ -52,6 +54,7 @@ async function run(){
       assert.equal(await get('#trendSummary b').innerText(),signed(series.at(-1)-series[0])+' pts')
       assert.equal(await get('#trendPlot rect').count(),series.filter((v,i)=>i&&v!==series[i-1]).length)
       assert.equal(await get('#trendForecast strong').innerText(),signed(t[7].estimate))
+      if(t[7].low<0 && t[7].high>0)assert.match(await get('#trendMeaning').innerText(),/gain and a loss/)
       assert(!/NaN|Infinity/.test(await get('#trendPlot').innerHTML()))
     }
     await page.setViewportSize({width:320,height:640})

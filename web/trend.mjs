@@ -41,10 +41,15 @@ function showForecast(){
   }
   const p=forecast.teams.find(t=>t.code===team.value)[horizon]
   const span=Math.min(horizon,(Date.parse(forecast.lastRegularGame)-Date.parse(forecast.through))/86400000)
+  const meaning=!p.games?'No games are scheduled in this window.':
+    p.low<0&&p.high>0?'The range includes both a gain and a loss. '+signed(p.estimate)+' is only the model’s best guess.':
+    p.low>=0?'The range stays at or above zero. Losses are still possible.':
+    'The range stays at or below zero. Gains are still possible.'
   $('trendForecast').innerHTML='<h2>'+number.format(span)+'-day forecast · Game points</h2>'+
     '<strong class="'+tone(p.estimate)+'">'+signed(p.estimate)+'</strong> '+
     '<span class="note">over '+number.format(p.games)+(p.games===1?' game':' games')+'</span>'+
-    '<p class="note">80% range &nbsp; '+signed(p.low)+' to '+signed(p.high)+'<br>Regular season · Excludes bonuses</p>'
+    '<p class="note">80% range &nbsp; '+signed(p.low)+' to '+signed(p.high)+'<br>Regular season · Excludes bonuses</p>'+
+    '<p id="trendMeaning">'+meaning+'</p>'
 }
 
 // Level when charting one team, point change from a shared date for a pair.
@@ -61,8 +66,10 @@ function draw(){
   $('trendSummary').innerHTML='<strong>'+number.format(raw.at(-1))+'</strong> '+
     '<b class="'+tone(move)+'">'+signed(move)+' pts</b> <span class="note">since '+short.format(first.ms)+'</span>'
   $('trendBounds').textContent='Low '+number.format(Math.min(...raw))+'  ·  High '+number.format(Math.max(...raw))
-  $('trendHelp').textContent=(other?'Lines show point changes since '+short.format(first.ms)+'. ':'Line shows estimated index levels. ')+
-    'Bars show daily point changes'+(other?' for '+names[code]:'')+'. Select a date or use arrow keys. '+
+  $('trendHelp').textContent=(other?
+    'Both lines start at zero on '+short.format(first.ms)+'. The higher line has gained more or lost less. Bars and high/low values belong to '+names[code]+'. ':
+    'The line shows the estimated score. Bars above zero show points gained that day. Bars below show points lost. ')+
+    'Tap a date or use the arrow keys. '+
     (end.date>='2026-12-30'?'Scoring rules under review. ':'')+
     (end.date==='2027-04-11'?'Excludes qualification awards. ':'')+'No futures prices.'
   if(!size || size.width<140) return

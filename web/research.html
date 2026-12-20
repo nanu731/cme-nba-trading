@@ -27,6 +27,14 @@
         <p class="sub">Courtline estimates how many index points each team will gain or lose from regular-season games over 7 or 28 calendar days.</p>
       </div>
     </div>
+    <details class="guide" open>
+      <summary>Why can a winning team be a bad trade?</summary>
+      <div>
+        <p><strong>Score</strong>Think of the index as a running score for the season. Even a team that wins can lose index points if its other stats are weak.</p>
+        <p><strong>Price</strong>A futures price reflects what people are willing to pay today for a contract that ends later. They may already expect a big win.</p>
+        <p><strong>Result</strong>Suppose you buy at 7,600 and the official score ends at 7,580. Even if the team improved, you lose 20 points, or $2 on one Micro, before costs. <a href="/#outlook">Try a practice price</a></p>
+      </div>
+    </details>
     <div id="backtest">
       <section class="paper">
         <div>
@@ -57,12 +65,13 @@
             <tr><th scope="row">Sacramento</th><td class="neg">−179</td><td class="pos">+98</td><td>70.7</td></tr>
           </tbody>
         </table>
-        <div><p>SD is the sample standard deviation in points per game. Future games can fall outside these extremes.</p></div>
+        <div><p>SD means standard deviation. A larger number means game results tended to land farther from the team’s average. Low and High are the two extremes we saw. Future games can go beyond them.</p></div>
       </section>
       <section class="paper">
         <div>
           <h2>Forecast error in 2025–26</h2>
-          <p>The Paired model subtracts opponent strength from team strength and adjusts for venue and rest. It had the lowest root mean squared error (RMSE) in 2024–25 validation and again in the test season.</p>
+          <p>Read down one column. The smallest number wins because it means a smaller error. RMSE is an error score that gives bigger misses more weight.</p>
+          <p>Paired compares the strength of the two teams and accounts for home court and rest. It had the lowest root mean squared error (RMSE) in 2024–25 validation and again in the test season.</p>
         </div>
         <table aria-label="Test RMSE in points by forecast window, lower is better">
           <thead><tr><th scope="col">Forecast</th><th scope="col">7 days</th><th scope="col">28 days</th></tr></thead>

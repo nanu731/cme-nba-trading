@@ -297,12 +297,15 @@ function dailyForecast(){
   $('#daily').innerHTML='<div class="paper'+(comparing?' comparing':'')+'"><div class="ahead"><h2 id="dailyTitle">'+
     (comparing?'Where models disagree':'Projected change in game points')+'</h2>'+
     '<p>'+(comparing?'Largest absolute gaps first · All values in points':'Paired model · '+number(seasonGames)+' games this season through '+label(day(through),true))+'</p>'+
+    '<p class="note">'+(comparing?
+      'Paired compares the two teams directly. Adjusted estimates their effects separately. A big gap means the answer depends on the model.':
+      'Select a team to chart it. The dot is our best estimate. The line shows the 80% range, and the center mark means no change.')+'</p>'+
     (ready?'<button id="compare">'+(comparing?'Show forecast ranges':'Compare forecast models')+'</button>':'')+'</div>'+
     '<div class="scroll" tabindex="0" role="region" aria-labelledby="dailyTitle">'+comparison+'</div>'+
     '<p class="footnote">'+notes+' <a href="/research.html">How scoring works</a></p></div>'+
     '<aside class="paper"><div class="ahead"><h2>Paper trading</h2>'+
     '<p><strong>'+(missing?log.skipped+' missing quotes':log.skipped+' skipped')+' · '+log.decisions+' decisions'+(missing?' · 0 fills':'')+'</strong></p>'+
-    (missing?'<p>The log records each missing quote. We have no permission to capture live bids and asks.</p>':'')+
+    (missing?'<p><strong>Skip for now.</strong> We lack permission to record live buying and selling prices. Without a price, we can’t tell whether the forecast covers costs.</p>':'')+
     '<p>'+log.scored+' decisions scored to date. '+(log.scored===0?'Net result unknown.':'')+'</p>'+
     '<p><a href="#checks">View index checks →</a></p>'+
     '<p><a href="#calendar">Compare two fixing dates →</a></p></div>'+
@@ -475,6 +478,7 @@ function refresh(){
     ['#outlook','#backtest','#forward','#calendar','#checks'].includes(location.hash)?location.hash:'#daily'
   if (paper.open) paper.close()
   for (const id of ['#daily','#outlook','#forward','#backtest','#calendar','#checks']) $(id).hidden=id!==view
+  for (const guide of $$('[data-guide]')) guide.hidden=guide.dataset.guide!==view
   $('.switch').hidden=view==='#calendar'||view==='#checks'
   checkFreshness()
   $('#title').textContent={'#daily':'Daily forecasts','#backtest':'Forecast backtest','#forward':'Forward test','#outlook':'Team outlook','#calendar':'Fixing calendar','#checks':'Index checks'}[view]
@@ -527,13 +531,15 @@ function priceTest(event) {
       fee:Number(values.get('fee')),slip:Number(values.get('slip'))})
     const mid=calc(change)
     const low=model?calc(p.low):null,high=model?calc(p.high):null
-    const side = (key,title) => '<div><small>'+title+' net</small><b class="'+sign(mid[key])+'">'+usd(mid[key])+'</b>'+
+    const side = (key,title) => '<div><small>'+title+'</small><b class="'+sign(mid[key])+'">'+usd(mid[key])+'</b>'+
       (model?'<br>'+usd(Math.min(low[key],high[key]))+' to '+usd(Math.max(low[key],high[key])):'')+'</div>'
     const best=mid.long>0?'long':mid.short>0?'short':null
     $('#result').innerHTML='<p>Estimated level · '+number(base+change,2)+' pts'+
       (dated?' from '+games.length+' games ('+signed(change)+' pts)':'')+'</p>'+
-      '<div class="outputs">'+side('long','Long')+side('short','Short')+'</div>'+
-      (best?'Only the '+best+' estimate clears costs.':'Neither estimate clears costs.')+
+      '<div class="outputs">'+side('long','Buy at ask · net')+side('short','Sell at bid · net')+'</div>'+
+      (best?'Only the '+best+' estimate clears costs at this assumed final level. ':
+        'Neither estimate clears costs. Both sides break even or lose money here. ')+
+      (best&&model&&Math.min(low[best],high[best])<0?'The forecast range also includes a loss on that side. ':'')+
       ' Positive estimates require an ask at or below '+number(Math.ceil(mid.buyBelow)-1,0)+
       ' or a bid at or above '+number(Math.floor(mid.sellAbove)+1,0)+' pts.'+
       (dated?' No calibrated range for custom dates.':model?' Ranges reflect game uncertainty only. No listed expiry matches.':' Based entirely on the entered estimate.')
