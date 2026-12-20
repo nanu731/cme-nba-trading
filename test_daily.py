@@ -258,7 +258,13 @@ class DailyOutcomeTest(unittest.TestCase):
                 self.assertFalse((first/"score-28.json").exists())
                 issue.assert_not_called()
                 paper.assert_not_called()
-                checks.assert_called_once()
+                self.assertEqual(checks.call_count,2)
+                with patch("run_daily.clock",return_value=now.replace(day=14)):
+                    run_daily.run(root)
+                with patch("run_daily.clock",return_value=now.replace(day=15)):
+                    run_daily.run(root)
+                self.assertEqual(checks.call_count,3)
+                self.assertEqual(original,score.read_bytes())
             (first/"forecast.json").write_text("{}")
             with self.assertRaisesRegex(ValueError, "changed"):
                 run_daily.seal(first)

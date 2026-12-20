@@ -74,6 +74,17 @@ class IndexCheckTest(unittest.TestCase):
         self.write([self.bos])
         self.assertEqual(self.latest()["BOS"]["status"],"no_license")
 
+    def test_reject_incomplete_utc_and_submicrosecond_truncation(self):
+        for value in ("2026-12-19Z","2026-12-19T15:00:00.0000001Z"):
+            with self.subTest(value=value):
+                bad=self.bos.copy()
+                bad[3]=value
+                self.write([bad])
+                self.assertEqual(self.latest()["BOS"]["status"],"invalid")
+        self.grant["validFrom"]="2026-12-19Z"
+        self.write([self.bos])
+        self.assertEqual(self.latest()["BOS"]["status"],"no_license")
+
     def test_cup_final_replaces_result_and_adds_title_once(self):
         common=dict(game_id="1",game_date="2026-12-11",season="2027",season_type="2")
         final=dict(common,notes_headline="NBA Cup Championship",date="2026-12-12T01:00Z",

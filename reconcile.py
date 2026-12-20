@@ -48,7 +48,8 @@ def cup(schedule, boxes):
 
 
 def utc(value):
-    if not isinstance(value,str) or not value.endswith("Z"):
+    if not isinstance(value,str) or not re.fullmatch(
+            r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]{1,6})?Z",value):
         raise ValueError("Require UTC")
     return datetime.fromisoformat(value[:-1]+"+00:00")
 

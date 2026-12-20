@@ -181,7 +181,7 @@ def run(records, codex=None):
     folder = records/today.isoformat()
     if today > LAST:
         pending = list(due(records,today))
-        if (not pending and (records/"season-checked.json").exists()) or today > LAST+timedelta(days=3):
+        if today > LAST+timedelta(days=3):
             print("2026–27 regular season closed. No further collection.")
             return
         # Reconcile the last complete forecast windows without creating a new issue.
@@ -191,6 +191,7 @@ def run(records, codex=None):
         audit = audit_inputs(folder,patches)
         if not daily.freeze(path,audit) and audit != json.loads(path.read_bytes()):
             raise ValueError("Closing inputs differ from saved audit")
+        score_due(pending,season,audit["inputs"],today)
         checks=reconcile.check(records,folder,season,dict(through=LAST.isoformat(),seasonGames=1230),clock())
         latest=sorted(records.glob("????-??-??/daily.json"))
         if latest and codex:
@@ -203,9 +204,8 @@ def run(records, codex=None):
             view=dashboard(issued,dict(summary,reasons={}))
             if summary["reason"]=="no_entitlement":
                 view["paper"]["reason"]="no_entitlement"
-            publish_changed(folder,view,checks,codex)
+            publish_changed(prior.parent,view,checks,codex)
         daily.freeze(records/"season-checked.json",dict(at=clock().isoformat()))
-        score_due(pending,season,audit["inputs"],today)
         return
     folder.mkdir(parents=True,exist_ok=True)
     forecast = folder/"forecast.json"
