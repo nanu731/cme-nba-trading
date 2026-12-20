@@ -73,3 +73,30 @@ test('a blocked Rotation score leaves Paired intact and retries with the same ou
     7:{Paired:paired.rmse,Rotation:week.rmse},
     28:{Paired:db.read('forward/28').rmse,Rotation:db.read('rotation/28').rmse}})
 })
+
+import {existsSync} from 'node:fs'
+
+test('rolling trial recovers before tip, then seals independently of the primary issue',
+  {skip:!existsSync('private/rotation-seed.json')},async()=>{
+    const db=database(),day='2026-12-21',clock=()=>Date.parse(day+'T15:15Z')
+    const playerSeed=JSON.parse(readFileSync('private/rotation-seed.json'))
+    const tick=load=>run(db,{...initial,playerSeed},clock,archive,load)
+    await tick(()=>{throw Error('late')})
+    const daily=db.read('public/daily.json')
+    assert.equal(db.read('public/trial.json').windows[7].teams,null)
+    // Simulate complete prior boxes for games beyond the private seed.
+    const rows=(id,pts)=>Array.from({length:5},(_,i)=>
+      [id+i,48,1,i?0:pts,0,0,0,0,0,0,0,0,0,0])
+    const games=archive(day).season.filter(g=>g.date>=playerSeed.start && g.date<day)
+      .map((g,i)=>({...g,players:{home:rows(9000000+i*10,g.h.pts),away:rows(9000005+i*10,g.a.pts)}}))
+    await tick(()=>({games,through:'2026-12-20'}))
+    const result=db.read('public/trial.json')
+    for(const n of [7,28]){
+      assert.equal(Object.keys(result.windows[n].teams).length,30)
+      assert.equal(result.windows[n].pending,1)
+      assert.equal(result.windows[n].rmse,null)
+    }
+    await tick(()=>assert.fail('reloaded sealed predictions'))
+    assert.deepEqual(db.read('public/trial.json'),result)
+    assert.equal(db.read('public/daily.json'),daily)
+  })

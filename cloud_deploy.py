@@ -18,13 +18,15 @@ def frozen(path, digest):
 
 def modules():
     initial=dict(
+        playerSeed=frozen("private/rotation-seed.json","6f888a413028e01c8461329a0d6a9dc6359045e04b9a40c9f617347ab2f4e236"),
         issue=frozen("private/records/2026-12-20/forecast.json","175da509f35d4123db5b88fc53bef2b73c035cfe86bfcc14d9d434021d220574"),
         paper=frozen("private/records/paper.jsonl","294dc05895cf3c37485b9db67e0d0c95af3a28f17deb771bfcf4b2c98e15955e"),
         daily=frozen("web/daily.json","647e2eee82475fcbb8e88c4ba7bae31fce37667b71a4a34f790fb1a758342444"),
         forward=frozen("forward.json","c7e96f65545c408f62664053f3d3c9d6b87f84ffe8ec2263b19c283bf7ba6d2b"),
         rotation=frozen("web/rotation-forward.json","8dd73a8c600b17ff7ab87886465ebbc15ceeacd92cfad536788f21400cfeef5a"))
     files={name:(ROOT/name).read_text() for name in ("cloud_worker.mjs","cloud_data.mjs",
-           "cloud_index.mjs","cloud_model.mjs","cloud_seed.mjs","cloud_job.mjs","cloud_score.mjs")}
+           "cloud_index.mjs","cloud_model.mjs","cloud_seed.mjs","cloud_job.mjs","cloud_score.mjs",
+           "cloud_players.mjs","cloud_rotation.mjs","cloud_trial.mjs")}
     files["initial.mjs"]="export default "+json.dumps(initial,separators=(",",":"))
     return files
 

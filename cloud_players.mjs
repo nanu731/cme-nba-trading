@@ -1,0 +1,70 @@
+// Use NBA person IDs throughout. ESPN supplies team results only.
+import {add,check,csv} from './cloud_data.mjs'
+
+const root='https://github.com/sportsdataverse/sportsdataverse-data/releases/download/'
+async function source(path){
+  const response=await fetch(root+path,{signal:AbortSignal.timeout(25000)})
+  check(response.ok,'player source unavailable')
+  const bytes=await response.arrayBuffer()
+  const data=new Response(bytes)
+  return new Uint8Array(bytes)[0]===31 ?
+    new Response(data.body.pipeThrough(new DecompressionStream('gzip'))).text() : data.text()
+}
+
+const stats=['points','field_goals_attempted','free_throws_attempted','three_pointers_attempted',
+  'rebounds_offensive','rebounds_defensive','assists','steals','blocks','turnovers']
+
+function player(r){
+  const [m,s]=r.minutes.split(':').map(Number)
+  check(/^\d+:\d{1,2}$/.test(r.minutes) && s<=60 && ['F','C','G',''].includes(r.position) &&
+    stats.every(k=>/^\d+$/.test(r[k])) && r.plus_minus_points && Number.isInteger(+r.plus_minus_points) &&
+    +r.three_pointers_attempted<=+r.field_goals_attempted,'invalid player')
+  return [+r.person_id,m+s/60,Number(!!r.position),...stats.map(k=>+r[k]),+r.plus_minus_points]
+}
+
+export async function players(season,start,seed,load=source){
+  const [schedule,boxes]=await Promise.all(['nba_stats_schedules/nba_schedule_2027.csv.gz',
+    'nba_stats_player_boxscores/player_boxscores_2027.csv'].map(load))
+  const key=(date,home,away)=>date+home+away
+  const finals=season.filter(g=>g.date>=seed.start && g.date<start)
+  const wanted=new Map(finals.map(g=>[key(g.date,g.home,g.away),g]))
+  const matched=new Map()
+  for(const row of csv(schedule)){
+    if(row.season_type!=='regular-season')continue
+    const g=wanted.get(key(row.game_date,row.home_team_abbreviation,row.away_team_abbreviation))
+    if(!g || !row.home_pts || !row.away_pts)continue
+    check(row.season==='2027' && row.home_pts===String(g.h.pts) && row.away_pts===String(g.a.pts) &&
+      !matched.has(row.game_id),'player schedule mismatch')
+    matched.set(row.game_id,{...g,players:{home:[],away:[]}})
+  }
+  csv(boxes,r=>{
+    const g=matched.get(r.game_id)
+    if(!g || !r.minutes)return
+    check(r.season==='2027' && r.season_type_id==='2' && ['home','away'].includes(r.side) &&
+      r.team_tricode===g[r.side],'player assignment')
+    g.players[r.side].push(player(r))
+  })
+  const games=[]
+  let through=add(start,-1)
+  for(const g of matched.values()){
+    let duration
+    if(!g.players.home.length && !g.players.away.length)continue
+    for(const rows of Object.values(g.players)){
+      rows.sort((a,b)=>a[0]-b[0])
+      const mins=rows.reduce((s,p)=>s+p[1],0)
+      const length=48+5*Math.round((mins-240)/25)
+      check(length>=48 && (!duration || length===duration) && Math.abs(mins-length*5)*60<5.01 &&
+        rows.every(p=>p[1]<=length) && rows.filter(p=>p[2]).length===5,'player minutes')
+      duration=length
+    }
+    games.push(g)
+  }
+  // Use one common cutoff if the publisher has only released part of yesterday.
+  if(games.length<finals.length)through=add(start,-2)
+  const ready=games.filter(g=>g.date<=through)
+  const expected=finals.filter(g=>g.date<=through)
+  const keys=new Set(ready.map(g=>key(g.date,g.home,g.away)))
+  check(keys.size===ready.length && keys.size===expected.length &&
+    expected.every(g=>keys.has(key(g.date,g.home,g.away))),'missing player history')
+  return {through,games:ready}
+}

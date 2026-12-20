@@ -110,7 +110,7 @@ def deploy(folder,codex):
           // Route only public research snapshots. All UI assets remain static.
           const domain=check(await cloudflare.request({method:"GET",path:"/accounts/"+accountId+"/workers/subdomain"})).subdomain;
           const origin="https://courtline-nba-daily."+domain+".workers.dev";
-          const include=["/daily.json","/checks.json","/trend.json","/status.json"];
+          const include=["/daily.json","/checks.json","/trend.json","/status.json","/trial.json"];
           const routes=JSON.stringify({version:1,include,exclude:[]});
           const src=`export default {async fetch(request,env){
             const path=new URL(request.url).pathname;

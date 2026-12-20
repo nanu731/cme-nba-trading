@@ -9,7 +9,7 @@ export const add=(date,n)=>new Date(Date.parse(date)+n*86400000).toISOString().s
 export function check(ok,message){if(!ok) throw new Error(message)}
 
 // Schedule cells contain multiline arrays with escaped quotes.
-export function csv(text){
+export function csv(text,visit){
   const rows=[]
   let headers,fields=[],offset=0,quoted=false
   for(let i=0;i<=text.length;i++){
@@ -28,13 +28,14 @@ export function csv(text){
           check(fields.length===headers.length,'columns')
           const row={}
           for(let k=0;k<fields.length;k++) row[headers[k]]=fields[k]
-          rows.push(row)
+          if(visit)visit(row)
+          else rows.push(row)
         }
         fields=[]
       }
     }
   }
-  check(!quoted && rows.length,'csv')
+  check(!quoted && (visit ? headers : rows.length),'csv')
   return rows
 }
 function bridge(row,data){
@@ -49,6 +50,7 @@ function bridge(row,data){
       String(last[side+'Score'])===c.score,'summary score')
     row[side+'_score']=c.score
     const s=Object.fromEntries(b.statistics.map(x=>[x.name,x.displayValue]))
+    check(Object.keys(s).length===b.statistics.length,'duplicate statistics')
     return {...row,team_home_away:side,team_abbreviation:c.team.abbreviation,team_score:c.score,
       assists:s.assists,blocks:s.blocks,steals:s.steals,offensive_rebounds:s.offensiveRebounds,
       defensive_rebounds:s.defensiveRebounds,total_rebounds:s.totalRebounds,turnovers:s.turnovers,

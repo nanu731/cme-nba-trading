@@ -37,3 +37,18 @@ test('one hundredth discrepancy stays private and bad releases fail closed',()=>
   for(const patch of [{published_utc:'2026-12-15Z'},{level:'NaN'},{symbol:'BOSB'},{close_date:'2026-12-13'}])
     assert.equal(check([{...row,...patch}]).reports[0].rows[2].status,'invalid')
 })
+
+import {players} from './cloud_players.mjs'
+test('player source matches IDs and permits only a single missing day',async()=>{
+  const game={date:'2026-12-19',home:'ATL',away:'BOS',h:{pts:100},a:{pts:95}}
+  const schedule='game_id,season,season_type,game_date,home_team_abbreviation,away_team_abbreviation,home_pts,away_pts\n1,2027,regular-season,2026-12-19,ATL,BOS,100,95'
+  const header='game_id,side,team_tricode,person_id,minutes,position,points,field_goals_attempted,free_throws_attempted,three_pointers_attempted,rebounds_offensive,rebounds_defensive,assists,steals,blocks,turnovers,plus_minus_points,season,season_type_id'
+  const rows=Array.from({length:10},(_,i)=>'1,'+(i<5?'home,ATL':'away,BOS')+','+
+    (i+1)+',48:00,G,'+(i<5?20:19)+',10,4,3,1,2,3,4,0,1,5,2027,2')
+  const load=(lines,start='2026-12-20')=>players([game],start,{start:game.date},
+    path=>path.endsWith('gz')?schedule:[header,...lines].join('\n'))
+  assert.equal((await load(rows)).games[0].players.away[4][0],10)
+  assert.equal((await load([])).through,'2026-12-18')
+  await assert.rejects(load([],'2026-12-21'),/missing player history/)
+  await assert.rejects(load(rows.slice(1)),/minutes/)
+})

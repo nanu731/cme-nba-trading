@@ -40,11 +40,14 @@ export class Courtline extends DurableObject {
     if(path==='/status.json'){
       return JSON.stringify({...this.db.read('public/status.json'),nextUtc:alarm?new Date(alarm).toISOString():null})
     }
-    return this.ctx.storage.sql.exec('SELECT v FROM records WHERE k=?','public'+path).toArray()[0]?.v
+    const body=this.ctx.storage.sql.exec('SELECT v FROM records WHERE k=?','public'+path).toArray()[0]?.v
+    if(!body && path==='/trial.json' && Date.now()<Date.parse('2026-12-21T15:15Z'))
+      return JSON.stringify({start:'2026-12-21',pending:true})
+    return body
   }
 }
 
-const paths=['/daily.json','/checks.json','/trend.json','/status.json']
+const paths=['/daily.json','/checks.json','/trend.json','/status.json','/trial.json']
 const object=env=>env.DESK.getByName('nba-2026-27')
 export default {
   async fetch(req,env){
