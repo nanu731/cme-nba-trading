@@ -105,7 +105,7 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
     count.textContent=problem || (ranked.length+' of 30 ranked · '+
       (ranked.length?positives.length+' above zero'+(order.value==='best'?' on either side':' on the '+order.value+' side'):'Enter a bid and ask to start.')+
       (invalid.length?' · '+invalid.length+' to fix':''))
-    const times=ranked.map(r=>book.quotes[r.code].at).sort((a,b)=>a-b)
+    const times=ranked.flatMap(r=>Object.values(book.quotes[r.code].times)).sort((a,b)=>a-b)
     $('scanAge').textContent=label(day(date.value),true)+' · '+product.selectedOptions[0].text+' · '+
       (times.length?'Entered '+stamp(times[0])+(stamp(times[0])!==stamp(times.at(-1))?' – '+stamp(times.at(-1)):'')+
       ' ET. These are typing times. Prices may already have changed.':'Estimates use games scheduled before the fixing. Select a team to see them.')
@@ -154,7 +154,12 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
   }
 
   function capture(code){
-    book.quotes[code]={bid:field(code,'bid').value.trim(),ask:field(code,'ask').value.trim(),at:new Date()}
+    const quote=book.quotes[code]??={times:{}}
+    for(const key of ['bid','ask']){
+      const value=field(code,key).value.trim()
+      if(value!==quote[key]) quote.times[key]=new Date()
+      quote[key]=value
+    }
   }
   inputs.oninput=e=>{capture(e.target.dataset.code);update()}
   fee.oninput=slip.oninput=update
@@ -178,6 +183,10 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
       // A single formatted price such as "BOS 9,053" must not split into two.
       const parts=line.trim().split(line.includes(',') ? /\s*,\s*/ : /\s+/)
       const [team,bid,ask]=parts, code=team.toUpperCase()
+      if(/^[a-z]{3},\s*[+-]?\d{1,3},\d{3}$/i.test(line.trim())){
+        message.textContent='Check line '+(i+1)+'. That looks like one price with a thousands comma. Use spaces between the code, bid and ask. No rows changed.'
+        return
+      }
       if(parts.length!==3 || !Object.hasOwn(names,code) || batch.has(code) ||
          ![bid,ask].every(v=>/^[+-]?(?:0|[1-9]\d*)$/.test(v) && Number.isSafeInteger(+v)) || +bid>=+ask){
         message.textContent='Check line '+(i+1)+'. Use one separator throughout, one row per team code and whole points with bid below ask. No rows changed.'

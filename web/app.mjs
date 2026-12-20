@@ -340,11 +340,9 @@ function completeChecks(snapshot) {
 async function loadChecks(){
   const notice=$('#checkLoad')
   try {
-    const response=await fetch('checks.json',{cache:'no-cache'})
-    if (!response.ok) throw new Error('Checks unavailable')
-    const snapshot=await response.json()
-    if (!completeChecks(snapshot)) throw new Error('Incomplete checks')
-    checks=snapshot
+    const data=await snapshot('checks.json')
+    if (!data || !completeChecks(data)) throw new Error('Incomplete checks')
+    checks=data
   } catch {
     notice.innerHTML='Index checks unavailable. <button>Retry</button>'
     notice.querySelector('button').onclick=()=>location.reload()

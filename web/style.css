@@ -367,7 +367,7 @@ button,a {touch-action:manipulation}
 #bulk {margin-top:9px}
 #bulk summary,#backRank,#viewRanks {color:var(--blue);font-size:14px;font-weight:500;cursor:pointer;padding:8px 0}
 #bulk label {display:block;line-height:1.5}
-#viewRanks {display:none}
+#viewRanks {display:inline-block;min-height:40px}
 #scanner .scroll {scroll-padding-block:60px 10px;max-height:clamp(380px,61vh,720px);overflow:auto}
 #scanner .scroll:focus-visible {outline-offset:-3px}
 #scanner :is(td,th) {padding:8px}
@@ -409,7 +409,6 @@ button,a {touch-action:manipulation}
   nav {gap:4px;justify-content:space-between;margin-inline:14px;flex:1}
   .scanFields {grid-template-columns:repeat(3,minmax(0,1fr))}
   #scanBooks,#scanDetail {grid-template-columns:minmax(0,1fr)}
-  #viewRanks {display:inline-block}
   #scanOutput .teamLogo:not([hidden]) + .fullName {position:static;clip-path:none;width:auto;height:auto}
   #scanEntry .scroll {max-height:38vh}
   #scanDetail {gap:12px}
