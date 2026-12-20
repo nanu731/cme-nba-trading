@@ -2,6 +2,12 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Rolling model comparison
+
+Resumed from 91524b3. The ECC council favored a private fixed fit with daily player updates, a full horizon between Persistence comparisons and a separate, untouched December 21 benchmark. [Daily protocol](DAILY.md#rolling-forward-test) documents coverage, cutoffs and scoring. Deployed Worker 6aeea17c with Wrangler and [Pages release 8d342799](https://8d342799.cme-nba-trading.pages.dev/#forward) via MCP from afde11c. Verified the public pending response and the December 21 15:05 UTC alarm. No paid resource or dependency added.
+
+Ponytail review covered release boundaries, input quality, scoring and website flows. Fixed duplicate summary statistics and incomplete overtime handling. All 103 Python and 67 Node tests passed, including private Rotation parity on all 60 forecasts, plus both R checks, offline reproduction and both production browser suites at five widths. Scored UI states used test fixtures. The first scheduled player update and matched scores remain pending. Check the dated trial after the first alarm and monitor player publication lag. No forecast has been backfilled.
+
 ## Investor research and fixing scenarios
 
 Resumed at 2510a93. Read the [research instructions](https://docs.google.com/document/d/1FW_lU06dN5511W6rb7pGloayd_VbbzzeMtRgZ1hNLzo/edit?tab=t.0), requested and read the [new research conversation](https://chatgpt.com/c/6b27635e-5128-83ea-ac5e-3dc710a8895e), checked Stock Unlock's valuation workflow and recovered the [Eisman review](RESEARCH.md#steve-eisman-and-the-manual-scanner). Three separate source reviews cover [Damodaran](DAMODARAN.md), [Carlson](CARLSON.md) and [both Patient Investor sources](PATIENT.md). The council prioritized comparable forecasts, price hurdles and explicit uncertainty. See the [decision before replay](SPEC.md#investor-research--decision-before-replay). The [combined report](INVESTORS.md) also covers [Pronk](PRONK.md), [Stock Unlock](STOCK_UNLOCK.md), the commercial overlap and the market-maker critique.

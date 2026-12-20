@@ -12,7 +12,7 @@ Courtline forecasts how regular-season games could change the FutureSports perfo
 - [Scanner](https://cme-nba-trading.pages.dev/#scanner) ranks all teams with a bid, ask and explicit costs for one fixing. Switch between 1–7 and 8–28 days, then sort by long, short or the better side. Select a team to see the [historical range by games remaining](RANGES.md), then enter costs and a quote for the break-even pace, both sides of a miss and a warning when opposing positions repeat a shared risk. The [investor research](INVESTORS.md) explains the assumptions.
 - [Index checks](https://cme-nba-trading.pages.dev/#checks) show the arithmetic behind each estimate and whether an official comparison is possible. [Calendar](https://cme-nba-trading.pages.dev/#calendar) isolates the games between two hypothetical settlement dates.
 - [Archive](https://cme-nba-trading.pages.dev/#outlook) includes the price calculator. A buyer pays the ask and a seller receives the bid. The calculator uses the entered costs and slippage. Each point is worth $0.10 on a Micro or $10 on a standard contract.
-- [Backtest](https://cme-nba-trading.pages.dev/#backtest) compares player and team forecasts, including [rosters, minutes and recent trades](DEPTH.md) across six four-week periods. [Forward](https://cme-nba-trading.pages.dev/#forward) pairs the 60 sealed Rotation forecasts with the original Paired predictions made before play.
+- [Backtest](https://cme-nba-trading.pages.dev/#backtest) compares player and team forecasts, including [rosters, minutes and recent trades](DEPTH.md) across six four-week periods. [Forward](https://cme-nba-trading.pages.dev/#forward) shows the [daily three-model trial](DAILY.md#rolling-forward-test) for all 30 teams and separately pairs the 60 sealed Rotation forecasts with the original Paired predictions made before play.
 
 ## Verify a checkout
 
@@ -45,7 +45,7 @@ For a local preview, serve the checked-in snapshots with `python3 -m http.server
 | Evaluation | [cloud_score.mjs](cloud_score.mjs), [cloud_index.mjs](cloud_index.mjs) | Score closed windows and check reconstructed levels against licensed releases when available |
 | Manual scenarios | [scanner.mjs](web/scanner.mjs), [scan-view.mjs](web/scan-view.mjs), [pricing.mjs](web/pricing.mjs) | Match the forecast to the reconstructed close, estimate both sides through fixing and keep quotes in page memory only |
 | Scheduling and storage | [cloud_worker.mjs](cloud_worker.mjs), [cloud_job.mjs](cloud_job.mjs) | Schedule alarms and preserve dated issues, checks and the private paper journal in SQLite |
-| Delivery | [web](web/), [pages_mcp.py](pages_mcp.py) | Serve the static site and four public JSON routes through Cloudflare Pages |
+| Delivery | [web](web/), [pages_mcp.py](pages_mcp.py) | Serve the static site and five public JSON routes through Cloudflare Pages |
 | Reference implementation | [daily.py](daily.py), [forecast.py](forecast.py), [study.py](study.py) | Reproduce the historical experiment and check the JavaScript model |
 | Player research | [rotation.py](rotation.py), [rotation_study.py](rotation_study.py), [rotation_forward.py](rotation_forward.py) | Project minutes and lineup matchups, compare forecasts and verify the separate player issue |
 | Roster research | [depth.py](depth.py), [depth_study.py](depth_study.py), [depth_score.py](depth_score.py) | Estimate participation and minutes, then measure the impact of roster changes across the season |
