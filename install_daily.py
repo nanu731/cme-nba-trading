@@ -1,0 +1,64 @@
+"""Install one user-scoped macOS LaunchAgent with pinned program files and private state."""
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from run_daily import PUBLIC, ROOT
+
+
+LABEL = "com.nanu731.courtline.daily"
+APP = Path.home()/"Library/Application Support/Courtline"
+PLIST = Path.home()/"Library/LaunchAgents"/(LABEL+".plist")
+PROGRAM = ("daily.py","run_daily.py","forecast.py","ingest.py","study.py","forward.py",
+           "forward.json","windows.csv","sources.json","basketball.json.gz","nba_sources.R",
+           "paper.mjs","replay.mjs")
+
+
+def configuration(app):
+    node = Path(shutil.which("node")).parent
+    r = Path(shutil.which("Rscript")).parent
+    return {
+        "Label": LABEL,
+        "ProgramArguments":[sys.executable, "-B", str(app/"run_daily.py"),
+                            "--records", str(app/"records"),
+                            "--wrangler", str(app/"node_modules/.bin/wrangler")],
+        "WorkingDirectory":str(app),
+        "EnvironmentVariables":{"PATH":f"{node}:{r}:/usr/bin:/bin:/usr/sbin:/sbin",
+                                "WRANGLER_SEND_METRICS":"false"},
+        "StartCalendarInterval":[{"Hour":10,"Minute":15},{"Hour":11,"Minute":15}],
+        "StandardOutPath":str(app/"daily.log"),
+        "StandardErrorPath":str(app/"errors.log"),
+        "ProcessType":"Background",
+    }
+
+
+def install(wrangler_modules):
+    if PLIST.exists() or APP.exists():
+        raise SystemExit("Existing installation detected. Preserve it and inspect before updating.")
+    os.umask(0o077)
+    settings = configuration(APP)
+    (APP/"web").mkdir(parents=True)
+    for file in PROGRAM:
+        shutil.copyfile(ROOT/file,APP/file)
+    for file in PUBLIC:
+        shutil.copyfile(ROOT/"web"/file,APP/"web"/file)
+    shutil.copytree(ROOT/"private/rlib",APP/"private/rlib",symlinks=True)
+    shutil.copytree(wrangler_modules,APP/"node_modules",symlinks=True)
+    shutil.copytree(ROOT/"private/records",APP/"records")
+    commit = subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True)
+    (APP/"revision.txt").write_text(commit)
+    PLIST.parent.mkdir(exist_ok=True)
+    with PLIST.open("xb") as f:
+        plistlib.dump(settings,f)
+    subprocess.run(["plutil","-lint",PLIST],check=True)
+    service = f"gui/{os.getuid()}"
+    subprocess.run(["launchctl","bootstrap",service,PLIST],check=True)
+    subprocess.run(["launchctl","kickstart",service+"/"+LABEL],check=True)
+    print("Loaded",LABEL,"from",APP)
+
+
+if __name__ == "__main__":
+    install(Path(sys.argv[1]).resolve(strict=True))

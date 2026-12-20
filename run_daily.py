@@ -73,7 +73,9 @@ def frozen_season(folder, issued):
 
 
 def issue(folder, today):
-    season, patches = daily.collect(folder, clock())
+    # An interrupted first run may already have sealed the source files.
+    audit_path = folder/"audit.json"
+    season, patches = daily.collect(folder, clock(), fetch=not audit_path.exists())
     result = daily.plan(daily.previous_seasons()+season, clock())
     audit = dict(bridged=patches, inputs={
         p.name:hashlib.sha256(p.read_bytes()).hexdigest()
@@ -86,7 +88,8 @@ def issue(folder, today):
     if daily.origin(now) != today or (tips and min(tips) <= now):
         raise ValueError("Day changed or first tip passed during collection")
     result["issuedUtc"] = now.isoformat(timespec="milliseconds").replace("+00:00","Z")
-    daily.freeze(folder/"audit.json",audit)
+    if not daily.freeze(audit_path,audit) and json.loads(audit_path.read_bytes()) != audit:
+        raise ValueError("Inputs differ from the saved audit")
     daily.freeze(folder/"forecast.json",result)
     return season
 
