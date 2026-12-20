@@ -146,14 +146,34 @@ function robustness(report) {
   const rows = comparisons?.filter(r=>r.days===days)
   if (rows?.length!==4 || !rows.every(r=>['Flat','Form','Adjusted','Drift'].includes(r.baseline) &&
     r.blocks===report.blocks && [r.rmse,r.wins,r.minGain,r.maxGain].every(Number.isFinite))) return ''
+  const detail=rows.find(r=>r.baseline==='Adjusted')?.influence
+  let sensitivity=''
+  if (detail?.dates?.length===report.blocks && detail.teams?.length===30 &&
+      detail.teams.every(t=>Object.hasOwn(names,t.code)&&Number.isFinite(t.difference)) &&
+      detail.dates.every(t=>Number.isFinite(day(t.start))&&[t.gainWithout,t.difference].every(Number.isFinite)) &&
+      Number.isFinite(detail.medianMse) && detail.resampled?.length===2 && detail.resampled.every(Number.isFinite)) {
+    const [lo,hi]=detail.resampled
+    const strongest=detail.dates.reduce((a,b)=>Math.abs(a.difference)>Math.abs(b.difference)?a:b)
+    sensitivity='<details id="influence"><summary>Which dates and teams drive the result?</summary>'+
+      '<p>Squared error gap = Adjusted minus Paired. Positive favors Paired. The median block gap is '+
+      signed(detail.medianMse,0)+' points². The largest absolute gap starts '+label(day(strongest.start),true)+'.</p>'+
+      '<p>Resampling pairs of consecutive blocks gave a middle 95% range of '+signed(lo,0)+' to '+signed(hi,0)+
+      ' points² for the mean gap. Both models can win under resampling. These blocks come from one season.</p>'+
+      '<p>The last column compares the remaining blocks in ordinary points. A negative value favors Adjusted.</p>'+
+      table(['Block start','MSE gap','RMSE gain if omitted'],detail.dates.map(r=>[
+        label(day(r.start),true),signed(r.difference,0),signed(r.gainWithout,2)]))+
+      '<p>Average squared error gap for each team across all '+report.blocks+' blocks, largest absolute differences first.</p>'+
+      table(['Team','MSE gap (pts²)'],[...detail.teams].sort((a,b)=>Math.abs(b.difference)-Math.abs(a.difference))
+      .map(t=>[names[t.code],signed(t.difference,0)]))+'</details>'
+  }
   return '<div><h3>Does the benchmark matter?</h3>'+
     '<p>Drift multiplies each team’s schedule by the historical league average per game, weighted toward recent games. Each win means Paired had lower error for one full block of 30 teams.</p></div>'+
     '<div class="scroll" tabindex="0" role="region" aria-label="Paired compared with alternative forecasts">'+
     table(['Baseline','Test RMSE','Paired wins','Gain omitting one block'],
       rows.map(r=>[r.baseline,number(r.rmse,2),r.wins+' / '+r.blocks,signed(r.minGain,2)+' to '+signed(r.maxGain,2)]))+
     '</div><div><p>Gain is baseline RMSE minus Paired RMSE in points. The range shows what happens when each block is left out in turn. '+
-    (days===28?'Omit March 10, 2026 and Adjusted wins by 2.43 points. ':'')+
-    'This sensitivity check was added after the test. The range is descriptive.</p></div>'
+    (days===28?'<strong>Omit March 10, 2026 and Adjusted wins by 2.43 points.</strong> ':'')+
+    'This sensitivity check was added after the test. The range is descriptive.</p></div>'+sensitivity
 }
 
 function backtest() {

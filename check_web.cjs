@@ -147,6 +147,9 @@ async function run() {
     for (const n of [7,28]) {
       await find('[data-days="'+n+'"]').click()
       assert.match(await find('#backtest').innerText(), n===7?/13 \/ 24/:/Adjusted wins by 2.43/)
+      await find('#influence summary').click()
+      assert.equal(await find('#influence table').first().locator('tbody tr').count(),n===7?24:6)
+      assert.equal(await find('#influence table').last().locator('tbody tr').count(),30)
     }
     await find('#backtest summary').last().click()
     assert.equal(await find('#backtest .highlight').count(),1)
@@ -195,7 +198,7 @@ async function run() {
     await page.reload()
     await find('#load a').first().waitFor()
     assert(await find('#desk').isHidden())
-    console.log('OK · 60 daily and 60 archived projections, paper status, stale dates, filtering, panels, keyboard, prices, 5 widths, navigation, unavailable data')
+    console.log('OK · 60 daily and 60 archived projections, benchmarks, influence, calendar, spread costs, paper status, stale dates, filtering, panels, keyboard, prices, 5 widths, navigation, unavailable data')
   } finally { await browser.close() }
 }
 run().catch(error=>{console.error(error);process.exitCode=1})

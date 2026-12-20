@@ -45,3 +45,12 @@ class WindowComparisonTests(unittest.TestCase):
         self.assertEqual(test[28, "Form"]["reversals"], [])
         self.assertEqual(test[28, "Adjusted"]["reversals"], ["2026-03-10"])
         self.assertAlmostEqual(test[28, "Adjusted"]["minGain"], -2.43, places=2)
+        issue = test[28, "Adjusted"]["influence"]
+        self.assertEqual(len(issue["dates"]),6)
+        self.assertEqual(len(issue["teams"]),30)
+        self.assertAlmostEqual(issue["medianMse"],2197.42,places=2)
+        self.assertAlmostEqual(issue["dates"][-1]["gainWithout"],-2.43,places=2)
+        self.assertAlmostEqual(sum(t["difference"] for t in issue["teams"])/30,
+                               sum(r["difference"] for r in issue["dates"])/6)
+        self.assertEqual(len(issue["resampled"]),2)
+        self.assertEqual(issue["resampled"],sorted(issue["resampled"]))

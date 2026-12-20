@@ -7,7 +7,9 @@ from collections import defaultdict
 from datetime import date
 from math import sqrt
 from pathlib import Path
-from statistics import mean
+from statistics import mean, median
+
+import numpy as np
 
 
 ROOT = Path(__file__).resolve().parent
@@ -46,6 +48,25 @@ def summarize(blocks, baseline):
                 reversals=[day for day, gain in gains.items() if gain * (reference - paired) < 0])
 
 
+def influence(blocks, groups, split, days):
+    """Keep all teams together and both models on identical calendar samples."""
+    dates, teams = [], defaultdict(list)
+    for start, scores in sorted(blocks.items()):
+        other = [row for date, row in blocks.items() if date!=start]
+        gain = sqrt(mean(s["Adjusted"] for s in other))-sqrt(mean(s["Paired"] for s in other))
+        dates.append(dict(start=start, gainWithout=gain, difference=scores["Adjusted"]-scores["Paired"]))
+        for row in groups[split,days,start]:
+            actual = int(row["actual"])
+            teams[row["team"]].append((float(row["Adjusted"])-actual)**2 -
+                                      (float(row["Paired"])-actual)**2)
+    gaps = np.array([r["difference"] for r in dates])
+    # Circular pairs preserve adjacency within each two-block draw. Descriptive only.
+    pairs = (gaps+np.roll(gaps,-1))/2
+    resampled = np.random.default_rng(20261220).choice(pairs,(10000,len(gaps)//2)).mean(axis=1)
+    return dict(dates=dates, medianMse=median(gaps), resampled=np.quantile(resampled,[.025,.975]).tolist(),
+                teams=[dict(code=code,difference=mean(values)) for code,values in sorted(teams.items())])
+
+
 def compare():
     """Verify both complete frozen inputs before scoring. No model is refitted."""
     windows = (ROOT / "windows.csv").read_bytes()
@@ -74,8 +95,14 @@ def compare():
             model: mean((float(r[model]) - int(r["actual"])) ** 2 for r in rows)
             for model in (*BASELINES, "Paired")
         }
-    return [dict(split=split, days=days, **summarize(blocks, baseline))
-            for (split, days), blocks in scores.items() for baseline in BASELINES]
+    reports = []
+    for (split, days), blocks in scores.items():
+        for baseline in BASELINES:
+            row = dict(split=split, days=days, **summarize(blocks, baseline))
+            if baseline=="Adjusted":
+                row["influence"]=influence(blocks,groups,split,days)
+            reports.append(row)
+    return reports
 
 
 if __name__ == "__main__":
