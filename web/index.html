@@ -15,7 +15,7 @@
   <header><div class="container bar">
     <a class="logo" href="#daily"><img src="mark.svg" width="32" height="32" alt="">Courtline</a>
     <nav aria-label="Sections">
-      <a href="#daily">Daily</a><a href="#outlook">Archive</a><a href="#forward">Forward</a><a href="#backtest">Backtest</a>
+      <a href="#daily">Daily</a><a href="#calendar">Calendar</a><a href="#outlook">Archive</a><a href="#forward">Forward</a><a href="#backtest">Backtest</a>
       <a href="/research.html">Research</a>
     </nav>
     <span class="mode">Research only</span>
@@ -83,6 +83,48 @@
       <section id="backtest" hidden></section>
       <section id="forward" class="paper" hidden></section>
       <section id="daily" aria-label="Daily forecasts" hidden></section>
+      <section id="calendar" aria-label="Compare fixing dates" hidden>
+        <p class="paper ahead" id="noCalendar" hidden>Two complete dates are unavailable. <a href="#daily">Check the daily issue</a></p>
+        <div id="calendarView">
+          <div class="paper dates">
+            <div><h2>Which games count?</h2><p class="note">Assume games before each date clear its 9 a.m. Chicago cutoff. Tuesdays are weekly candidates. Verify listings separately.</p></div>
+            <label>Earlier fixing<select id="near"></select></label>
+            <label>Later fixing<select id="far"></select></label>
+          </div>
+          <p id="methodRisk" class="note" hidden>These dates assume the December 15 scoring rules continue. <a href="https://www.cftc.gov/filings/orgrules/rules12152670557.pdf#page=2">CME’s December 31 amendment</a> has a redacted appendix. Confirm the applicable rules before using these estimates.</p>
+          <div id="calGrid">
+            <div class="paper">
+              <div class="ahead"><h2>Projected game points</h2><p id="counts"></p></div>
+              <div id="calBoard" class="scroll" tabindex="0" role="region" aria-label="Team comparison"></div>
+              <p class="footnote">Added points cover games between the two dates. Timing, corrections and awards can change the actual fixing. No calibrated ranges for these custom windows.</p>
+            </div>
+            <section class="paper" id="calSide">
+              <div class="ahead">
+                <label>Team<select id="calTeam"></select></label>
+                <div id="delta" aria-live="polite"></div>
+              </div>
+              <div id="calGames"></div>
+              <details id="calc">
+                <summary>Test a hypothetical calendar spread</summary>
+                <p class="note">Compare one Micro at each date, both held to settlement. Use permitted inputs only. Nothing is saved or traded. The later series minus the earlier series is the spread.</p>
+                <p class="note" id="pairWarning" hidden>Unchanged scoring weights assumed across an unresolved methodology notice. This calculation cannot verify settlement.</p>
+                <form id="pair" autocomplete="off">
+                  <label>Earlier bid<input type="number" name="nearBid" required></label>
+                  <label>Earlier ask<input type="number" name="nearAsk" required></label>
+                  <label>Later bid<input type="number" name="farBid" required></label>
+                  <label>Later ask<input type="number" name="farAsk" required></label>
+                  <label>Both legs’ costs ($)<input type="number" name="fee" min="0.000001" step="0.000001" required></label>
+                  <label>Extra slippage (pts)<input type="number" name="slip" min="0" step="0.01" required></label>
+                  <label class="wide">Net non-game change between fixings (pts)<input type="number" name="other" step="0.01" required></label>
+                  <p class="note wide">Include all entry, settlement, brokerage and funding costs. The bid and ask already account for the spread. Add expected awards and corrections separately, or enter 0 to exclude them.</p>
+                  <button class="primary">Calculate scenario</button>
+                </form>
+                <div id="pairResult" role="status"></div>
+              </details>
+            </section>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
   <footer class="container">

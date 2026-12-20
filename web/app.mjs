@@ -1,4 +1,4 @@
-import { price } from './pricing.mjs'
+import { price, calendar, spreadPrice } from './pricing.mjs'
 
 const names = {
   ATL:'Atlanta Hawks', BOS:'Boston Celtics', BKN:'Brooklyn Nets', CHA:'Charlotte Hornets',
@@ -192,7 +192,7 @@ function forwardTest() {
 }
 const eastern = new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'})
 function checkFreshness(){
-  $('#stale').hidden=$('#daily').hidden||!daily||eastern.format(new Date())===daily.start
+  $('#stale').hidden=($('#daily').hidden && $('#calendar').hidden)||!daily||eastern.format(new Date())===daily.start
 }
 function completeDaily(d) {
   const count = n => Number.isInteger(n) && n>=0
@@ -235,18 +235,101 @@ function dailyForecast(){
     '<aside class="paper"><div class="ahead"><h2>Paper trading</h2>'+
     '<p><strong>'+(missing?log.skipped+' missing quotes':log.skipped+' skipped')+' · '+log.decisions+' decisions'+(missing?' · 0 fills':'')+'</strong></p>'+
     (missing?'<p>The log records each missing quote. We have no permission to capture live bids and asks.</p>':'')+
-    '<p>'+log.scored+' decisions scored to date. '+(log.scored===0?'Net result unknown.':'')+'</p></div>'+
+    '<p>'+log.scored+' decisions scored to date. '+(log.scored===0?'Net result unknown.':'')+'</p>'+
+    '<p><a href="#calendar">Compare two fixing dates →</a></p></div>'+
     '<p class="footnote">Issued '+label(day(issuedUtc.slice(0,10)),true)+' at '+issuedUtc.slice(11,16)+' UTC. Game forecasts exclude futures prices and official index levels.</p></aside>'
 }
+
+function showCalendar() {
+  const near=$('#near'), far=$('#far'), choice=$('#calTeam'), pair=$('#pair'), result=$('#pairResult')
+  const show = ok=>{ $('#noCalendar').hidden=ok; $('#calendarView').hidden=!ok }
+  if (!daily || day(daily.lastRegularGame)-day(daily.start)<2) return show(false)
+  const start=day(daily.start), end=Math.min(start+28,day(daily.lastRegularGame))
+  const dates=Array.from({length:end-start},(_,i)=>start+1+i)
+  const tuesday=n=>new Date(n*86400000).getUTCDay()===2
+  const setDates=(select,available,initial)=>{
+    select.replaceChildren(...available.map(d=>new Option(
+      (tuesday(d)?'Tue · ':'')+label(d,true),labelISO(d))))
+    select.value=labelISO(initial)
+  }
+  if (!near.options.length) {
+    const first=dates.slice(0,-1)
+    setDates(near,first,first.find(tuesday)??first[0])
+    choice.replaceChildren(...Object.keys(names).map(c=>new Option(names[c],c)))
+  }
+  let rows
+  function selectTeam(){
+    const r=rows.find(t=>t.code===choice.value)
+    pair.reset()
+    result.textContent=''
+    for(const b of $$('[data-club]')) b.setAttribute('aria-pressed',b.dataset.club===r.code)
+    const stat=(label,n,count)=>'<div><small>'+label+'</small><strong class="'+sign(n)+'">'+
+      signed(n,2)+'</strong><small>'+count+(count===1?' game':' games')+'</small></div>'
+    $('#delta').innerHTML=stat('Earlier',r.first,r.early.length)+stat('Later',r.last,r.early.length+r.later.length)+
+      stat('Added',r.extra,r.later.length)
+    const fixtures=[...r.early,...r.later]
+    $('#calGames').innerHTML=fixtures.length?table(['Game','Opponent','Window','Points'],fixtures.map(f=>[
+      label(day(f.date)),['at ','neutral · ','vs '][f.venue+1]+f.opp,
+      f.date<near.value?'Both':'Later only',signed(f.change,2)])):
+      '<p class="footnote">No games scheduled before either date.</p>'
+    pair.onsubmit=e=>{
+      e.preventDefault()
+      const values=Object.fromEntries([...new FormData(pair)].map(([k,v])=>[k,Number(v)]))
+      const fair=r.extra+values.other
+      try {
+        const p=spreadPrice({...values,size:'micro',fair})
+        result.textContent='Spread bid '+signed(p.bid)+' / ask '+signed(p.ask)+' points. Assumed fixing difference '+
+          signed(fair,2)+' points. Long later and short earlier '+usd(p.long)+
+          ' net. Short later and long earlier '+usd(p.short)+' net. Hypothetical only. Both legs must be available at once. Margin and timing risks remain.'
+      } catch (error) { result.textContent=error.message }
+    }
+  }
+  function render(){
+    try { rows=calendar(daily,near.value,far.value).sort((a,b)=>b.extra-a.extra) }
+    catch { return show(false) }
+    show(true)
+    $('#methodRisk').hidden=$('#pairWarning').hidden=far.value<'2026-12-31'
+    const count=n=>rows.filter(r=>r.early.length===n).length
+    const subject=n=>n+(n===1?' team has':' teams have')
+    $('#counts').textContent=subject(count(1))+' one game before the earlier fixing. '+
+      subject(count(0))+' none. Select a team to inspect its games.'
+    $('#calBoard').innerHTML=table(['Team','Earlier','Later','Added'],rows.map(r=>[
+      '<button data-club="'+r.code+'" aria-label="'+names[r.code]+'">'+r.code+
+      '<span class="fullName"> · '+names[r.code]+'</span></button>',signed(r.first),signed(r.last),
+      '<strong class="'+sign(r.extra)+'">'+signed(r.extra)+'</strong>']))
+    $('#calBoard').scrollTop=0
+    selectTeam()
+  }
+  function laterDates(){
+    const later=dates.filter(n=>n>day(near.value))
+    setDates(far,later,later.includes(day(far.value))?day(far.value):later.filter(tuesday).at(-1)??end)
+    render()
+  }
+  $('#calBoard').onclick=e=>{
+    const button=e.target.closest('[data-club]')
+    if (!button) return
+    choice.value=button.dataset.club
+    selectTeam()
+    if (matchMedia('(max-width:950px)').matches) choice.focus()
+  }
+  near.onchange=laterDates
+  far.onchange=render
+  choice.onchange=selectTeam
+  pair.oninput=()=>{ result.textContent='' }
+  laterDates()
+}
+
 function refresh(){
   const view=location.hash==='#board'?'#outlook':
-    ['#outlook','#backtest','#forward'].includes(location.hash)?location.hash:'#daily'
+    ['#outlook','#backtest','#forward','#calendar'].includes(location.hash)?location.hash:'#daily'
   if (paper.open) paper.close()
-  for (const id of ['#daily','#outlook','#forward','#backtest']) $(id).hidden=id!==view
+  for (const id of ['#daily','#outlook','#forward','#backtest','#calendar']) $(id).hidden=id!==view
+  $('.switch').hidden=view==='#calendar'
   checkFreshness()
-  $('#title').textContent={'#daily':'Daily forecasts','#backtest':'Forecast backtest','#forward':'Forward test','#outlook':'Team outlook'}[view]
+  $('#title').textContent={'#daily':'Daily forecasts','#backtest':'Forecast backtest','#forward':'Forward test','#outlook':'Team outlook','#calendar':'Fixing calendar'}[view]
   $('#caption').textContent={'#daily':'','#backtest':'Basketball forecast accuracy · No trading returns',
     '#forward':'Issued Dec 20, 2026 UTC  ·  30 teams  ·  No trading positions',
+    '#calendar':daily?'Forecast for '+label(day(daily.start),true)+' · Game dates in Eastern time · Schedule scenarios only':'Daily issue unavailable',
     '#outlook':'Retrospective snapshot through '+label(day(data.through),true)+'  ·  No live prices'}[view]
   for (const a of $$('nav a')) {
     if(a.hash===view) a.setAttribute('aria-current','page')
@@ -254,6 +337,7 @@ function refresh(){
   }
   for(const b of $$('[data-days]')) b.setAttribute('aria-pressed',+b.dataset.days===days)
   if(view==='#daily') dailyForecast()
+  else if(view==='#calendar') showCalendar()
   else if(view==='#backtest') backtest()
   else if(view==='#forward') forwardTest()
   else {board(); detail()}

@@ -36,6 +36,9 @@ test('invalid, reversed or incomplete fixtures and out-of-range dates are blocke
   const missing = structuredClone(daily)
   missing.teams[0]['28'].fixtures.pop()
   assert.throws(()=>calendar(missing,near,far))
+  const changed = structuredClone(daily)
+  changed.teams.find(t=>t.code==='BOS')['28'].fixtures[0].date=near
+  assert.throws(()=>calendar(changed,near,far))
 })
 
 test('calendar crosses both books once and charges combined fees and slippage', () => {

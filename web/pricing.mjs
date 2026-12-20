@@ -43,14 +43,15 @@ export function calendar(issue, near, far) {
     throw new RangeError('Choose two successive dates within the regular-season forecast')
   }
   const sum = rows => rows.reduce((total,f)=>total+f.change,0)
-  const codes = new Set(issue.teams.map(t=>t.code))
-  if (codes.size!==30 || issue.teams.length!==30) throw new Error('Incomplete team list')
+  const clubs = new Map(issue.teams.map(t=>[t.code,t['28'].fixtures]))
+  if (clubs.size!==30 || issue.teams.length!==30) throw new Error('Incomplete team list')
   return issue.teams.map(t=>{
     const { fixtures, games, estimate }=t['28']
     if (!Array.isArray(fixtures) || fixtures.length!==games || fixtures.some((f,i)=>
       !date(f.date) || f.date<issue.start || f.date>issue.lastRegularGame || Date.parse(f.date)>=limit ||
       (i>0 && f.date<=fixtures[i-1].date) || !Number.isFinite(f.change) ||
-      !codes.has(f.opp) || f.opp===t.code || ![-1,0,1].includes(f.venue)) ||
+      f.opp===t.code || ![-1,0,1].includes(f.venue) ||
+      !clubs.get(f.opp)?.some(g=>g.date===f.date && g.opp===t.code && g.venue===-f.venue)) ||
       !Number.isFinite(estimate) || Math.abs(sum(fixtures)-estimate)>1e-6) {
       throw new RangeError('Schedule does not match the daily issue')
     }
