@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { forecast } from './cloud_model.mjs'
-import { score, forwardScore, FORWARD_SHA } from './cloud_score.mjs'
+import { score, forwardScore, rotationScore, FORWARD_SHA, ROTATION_SHA } from './cloud_score.mjs'
 
 const start='2026-11-17', today='2026-12-19'
 const observed=JSON.parse(gunzipSync(readFileSync(new URL('./basketball.json.gz',import.meta.url))))
@@ -75,5 +75,35 @@ test('frozen forward schedule scores synthetic examples only after each horizon 
     assert.throws(()=>forwardScore(frozen,games.slice(1),days,end))
     assert.throws(()=>forwardScore(frozen,games.map(g=>({...g,a:null})),days,end))
     assert.deepEqual(forwardScore(frozen,games.filter(g=>g.date<end),days,end),result)
+  }
+})
+
+test('Rotation reuses the sealed Paired outcomes without borrowing intervals',()=>{
+  const raw=readFileSync('web/rotation-forward.json')
+  assert.equal(createHash('sha256').update(raw).digest('hex'),ROTATION_SHA)
+  const rotation=JSON.parse(raw),frozen=JSON.parse(readFileSync('forward.json'))
+  const {h,a}=observed[0]
+  const games=frozen.schedule.map(([date,home,away,neutral])=>({date,home,away,neutral,h,a}))
+  for(const days of [7,28]){
+    const paired=forwardScore(frozen,games,days,frozen.windows[days].endExclusive)
+    const result=rotationScore(rotation,paired,days)
+    assert.equal(result.freezeHash,ROTATION_SHA)
+    assert.equal(result.pairedRmse,paired.rmse)
+    assert(!('coverage' in result))
+    const errors=Object.entries(paired.teams).map(([code,row])=>{
+      assert.equal(result.teams[code].actual,row.actual)
+      return rotation.windows[days].teams[code].estimate-row.actual
+    })
+    close(result.rmse,Math.hypot(...errors)/Math.sqrt(30))
+    close(result.mae,errors.reduce((s,e)=>s+Math.abs(e),0)/30)
+    close(result.bias,errors.reduce((s,e)=>s+e,0)/30)
+    assert.throws(()=>rotationScore(rotation,{...paired,freezeHash:'other'},days))
+    assert.throws(()=>rotationScore(rotation,paired,days===7?28:7))
+    assert.throws(()=>rotationScore({...rotation,issuedUtc:'2026-12-21T06:00:00Z'},paired,days))
+    const wrong=structuredClone(rotation)
+    wrong.windows[days].teams.ATL.games++
+    assert.throws(()=>rotationScore(wrong,paired,days))
+    delete wrong.windows[days].teams.ATL
+    assert.throws(()=>rotationScore(wrong,paired,days))
   }
 })

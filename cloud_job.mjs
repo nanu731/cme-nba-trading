@@ -1,7 +1,7 @@
 import {add,teams,check,dateET,collect} from './cloud_data.mjs'
 import {forecast} from './cloud_model.mjs'
 import {indexes,last} from './cloud_index.mjs'
-import {score,forwardScore} from './cloud_score.mjs'
+import {score,forwardScore,rotationScore} from './cloud_score.mjs'
 
 export function publicIssue(issue){
   const {issuedUtc,start,through,seasonGames,model,lastRegularGame}=issue
@@ -22,7 +22,7 @@ export function gap(start,issuedUtc,now){
     rows:teams.map(team=>({team,quote:null,reason:'no_entitlement'}))}
 }
 
-function scoreDue(db,observed,start,frozen){
+function scoreDue(db,observed,start,{forward,rotation}){
   let blocked=0
   for(const days of [1,7,28]){
     // Revisit unresolved scores on later days if a source correction arrives.
@@ -34,8 +34,13 @@ function scoreDue(db,observed,start,frozen){
         db.once(key,score(issued,original,observed,days,start))
       }catch{blocked++}
     }
-    if(days!==1 && add(frozen.start,days)<=start && !db.has('forward/'+days)){
-      try{db.once('forward/'+days,forwardScore(frozen,observed,days,start))}
+    if(days===1 || add(forward.start,days)>start)continue
+    if(!db.has('forward/'+days)){
+      try{db.once('forward/'+days,forwardScore(forward,observed,days,start))}
+      catch{blocked++;continue}
+    }
+    if(!db.has('rotation/'+days)){
+      try{db.once('rotation/'+days,rotationScore(rotation,db.read('forward/'+days),days))}
       catch{blocked++}
     }
   }
@@ -81,7 +86,7 @@ export async function run(db,initial,clock=Date.now,load=collect){
         db.once('paper/'+start,paper)
         db.put('public/daily.json',view)
       }
-      const blocked=scoreDue(db,data.season,start,initial.forward)
+      const blocked=scoreDue(db,data.season,start,initial)
       db.put('public/checks.json',report.checks)
       db.put('public/trend.json',report.trend)
       db.once('report/'+at,{reports:report.reports,alerts:report.alerts})

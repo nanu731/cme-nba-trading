@@ -1,8 +1,8 @@
-// Score sealed inputs only. The caller verifies the original forward.json bytes
-// against this hash before packaging them, as forward.read_freeze does.
+// cloud_deploy.py verifies both original forecast files before packaging them.
 import { add, check, dateET, points, teams } from './cloud_data.mjs'
 
 export const FORWARD_SHA='c7e96f65545c408f62664053f3d3c9d6b87f84ffe8ec2263b19c283bf7ba6d2b'
+export const ROTATION_SHA='8dd73a8c600b17ff7ab87886465ebbc15ceeacd92cfad536788f21400cfeef5a'
 const challengers=['Drift','Form','Adjusted']
 const mean=(rows,f)=>rows.length?rows.reduce((sum,r)=>sum+f(r),0)/rows.length:null
 const rms=(rows,f)=>Math.sqrt(mean(rows,r=>f(r)**2))
@@ -121,4 +121,25 @@ export function forwardScore(frozen,observed,days,today) {
   check(window.endExclusive===end,'Wrong forward horizon')
   const games=closed(frozen.schedule,observed,start,end,today)
   return {days,freezeHash:FORWARD_SHA,...metrics(window.teams,games)}
+}
+
+// Use the first verified Paired outcomes even if later box corrections arrive.
+export function rotationScore(frozen,paired,days) {
+  const {start,through,pairedHash}=frozen
+  check(frozen.model==='Rotation' && start==='2026-12-21' && through==='2026-12-18' &&
+    dateET(Date.parse(frozen.issuedUtc))<start && [7,28].includes(days),'Invalid Rotation issue')
+  check(pairedHash===FORWARD_SHA && paired.freezeHash===pairedHash && paired.days===days &&
+    Number.isFinite(paired.rmse),'Unmatched Paired score')
+  const window=frozen.windows[days]
+  check(window.endExclusive===add(start,days) && Object.keys(window.teams).length===teams.length,
+    'Invalid Rotation window')
+  const results=entries(teams,code=>{
+    const {games,estimate}=window.teams[code], observed=paired.teams[code]
+    check(games===observed.games && Number.isFinite(estimate) && Number.isSafeInteger(observed.actual),
+      'Invalid Rotation forecast or game count')
+    return {games,estimate,actual:observed.actual}
+  })
+  const rows=Object.values(results)
+  return {days,freezeHash:ROTATION_SHA,pairedHash,pairedRmse:paired.rmse,teams:results,
+    rmse:rms(rows,error),mae:mean(rows,r=>Math.abs(error(r))),bias:mean(rows,error)}
 }
