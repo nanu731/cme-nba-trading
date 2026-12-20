@@ -1,0 +1,38 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {csv,points,dateET,add} from './cloud_data.mjs'
+import {indexes} from './cloud_index.mjs'
+
+test('read ESPN multiline cells and retain Eastern dates',()=>{
+  assert.deepEqual(csv('game_id,field\r\n1,"here, ""a""\nnext"\n'),[{game_id:'1',field:'here, "a"\nnext'}])
+  assert.throws(()=>csv('game_id,a\n1,"x'))
+  assert.equal(dateET(Date.parse('2026-12-12T01:00:00Z')),'2026-12-11')
+  assert.equal(add('2027-03-14',1),'2027-03-15')
+})
+const h={pts:94,ast:22,reb:53,tov:5,blk:3,stl:5},a={pts:84,ast:24,reb:47,tov:12,blk:4,stl:1}
+const cup={home:'BOS',away:'SAS',date:'2026-12-11',h,a}
+const data={season:[{...cup,date:'2026-12-10'}],cup}
+const grant={licenseRef:'fixture',validFrom:'2026-12-14T00:00:00Z',validUntil:'2027-04-30T00:00:00Z',
+  nbaDailyInternal:true,retainAndCompare:true}
+const t=Date.parse('2026-12-15T15:00:00Z')
+const row={release:'synthetic',close_date:'2026-12-14',symbol:'NBABOS',level:'7983.99',published_utc:'2026-12-15T15:00:00Z'}
+test('no official reads before permission and due time, Cup result credited once',()=>{
+  assert.equal(points(h,a,true),392)
+  assert.equal(points(a,h,true),-104)
+  const read=k=>{assert.equal(k,'grant');return grant}
+  const report=indexes(data,'2026-12-14',t-1,read)
+  assert.equal(report.checks.days[0].rows[0].status,'pending_publication')
+  assert.equal(report.trend.days[0].rows[2].estimate,7592)
+  assert.equal(report.trend.days.at(-1).rows[2].estimate,7984)
+  assert.equal(indexes(data,'2026-12-14',t).checks.days[0].rows[0].status,'no_license')
+})
+test('one hundredth discrepancy stays private and bad releases fail closed',()=>{
+  const check=rows=>indexes(data,'2026-12-14',t,k=>k==='grant'?grant:rows)
+  const r=check([row])
+  assert.equal(r.alerts[0].differenceCents,1)
+  assert.equal(r.checks.days[0].rows[2].status,'private')
+  assert(!JSON.stringify(r.checks).includes('7983.99'))
+  assert.equal(check([row,row]).reports[0].rows[2].status,'invalid')
+  for(const patch of [{published_utc:'2026-12-15Z'},{level:'NaN'},{symbol:'BOSB'},{close_date:'2026-12-13'}])
+    assert.equal(check([{...row,...patch}]).reports[0].rows[2].status,'invalid')
+})
