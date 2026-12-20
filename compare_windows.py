@@ -3,13 +3,15 @@ import csv
 import gzip
 import hashlib
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from math import sqrt
 from pathlib import Path
 from statistics import mean, median
 
 import numpy as np
+
+from forecast import project
 
 
 ROOT = Path(__file__).resolve().parent
@@ -67,8 +69,8 @@ def influence(blocks, groups, split, days):
                 teams=[dict(code=code,difference=mean(values)) for code,values in sorted(teams.items())])
 
 
-def compare():
-    """Verify both complete frozen inputs before scoring. No model is refitted."""
+def _frozen_inputs():
+    """Verify both complete frozen inputs before scoring."""
     windows = (ROOT / "windows.csv").read_bytes()
     if hashlib.sha256(windows).hexdigest() != WINDOWS_HASH:
         raise ValueError("Expected the complete frozen windows.csv")
@@ -81,10 +83,53 @@ def compare():
     for row in csv.DictReader(windows.decode().splitlines()):
         groups[row["split"], int(row["days"]), row["start"]].append(row)
 
-    scores = defaultdict(dict)
     for (split, days, start), rows in groups.items():
         if len(rows) != 30 or len({r["team"] for r in rows}) != 30:
             raise ValueError(f"Expected all 30 teams at {start}")
+    return games, groups
+
+
+def selection_study():
+    """Post-hoc test of the largest absolute Paired–Adjusted gap at each test start."""
+    games, groups = _frozen_inputs()
+    picks = defaultdict(list)
+    for (split, days, start), rows in groups.items():
+        if split != "test":
+            continue
+        row = max(rows, key=lambda r: abs(float(r["Paired"]) - float(r["Adjusted"])))
+        team = row["team"]
+        paired, adjusted = float(row["Paired"]), float(row["Adjusted"])
+        forecast = project(games, start, days)[team]
+        if forecast["games"] != int(row["games"]) or abs(forecast["Paired"] - paired) > 1e-8:
+            raise ValueError(f"Fixture replay differs from frozen forecast for {team} at {start}")
+        # Set the most supportive forecast to zero. Keep the full realized outcome.
+        supportive = max if paired > 0 else min
+        stressed = paired - supportive(g["Paired"] for g in forecast["fixtures"])
+        actual = int(row["actual"])
+        picks[days].append(dict(team=team, agree=paired * adjusted > 0, miss=paired * actual < 0,
+                                moreExtreme=abs(paired) > abs(adjusted), flip=paired * stressed < 0,
+                                pairedError=abs(paired - actual), adjustedError=abs(adjusted - actual),
+                                stressedError=abs(stressed - actual)))
+
+    reports = []
+    for days, rows in picks.items():
+        reports.append(dict(
+            days=days, picks=len(rows), teams=dict(Counter(r["team"] for r in rows).most_common()),
+            sameDirection=sum(r["agree"] for r in rows), signMisses=sum(r["miss"] for r in rows),
+            pairedMoreExtreme=sum(r["moreExtreme"] for r in rows), flips=sum(r["flip"] for r in rows),
+            pairedWins=sum(r["pairedError"] < r["adjustedError"] for r in rows),
+            adjustedWins=sum(r["adjustedError"] < r["pairedError"] for r in rows),
+            stressedWins=sum(r["stressedError"] < r["pairedError"] for r in rows),
+            pairedMae=mean(r["pairedError"] for r in rows), adjustedMae=mean(r["adjustedError"] for r in rows),
+            stressedMae=mean(r["stressedError"] for r in rows)))
+    return reports
+
+
+def compare():
+    """Compare the complete frozen windows. No model is refitted."""
+    games, groups = _frozen_inputs()
+    scores = defaultdict(dict)
+    for (split, days, start), rows in groups.items():
         drift = league_drift(games, start)
         for row in rows:
             row["Drift"] = drift * int(row["games"])

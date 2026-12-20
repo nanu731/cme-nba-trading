@@ -2,10 +2,21 @@ import unittest
 from datetime import date, timedelta
 from unittest.mock import patch
 
-from compare_windows import compare, league_drift
+from compare_windows import compare, league_drift, selection_study
 
 
 class WindowComparisonTests(unittest.TestCase):
+    def test_largest_disagreement_is_concentrated_and_can_miss_direction(self):
+        study = {r["days"]: r for r in selection_study()}
+        for days, picks, washington, misses, mae, stress in (
+                (7, 24, 14, 6, 155.99, 188.68), (28, 6, 5, 0, 382.59, 387.28)):
+            row = study[days]
+            self.assertEqual((row["picks"], row["sameDirection"]), (picks, picks))
+            self.assertEqual(row["teams"]["WAS"], washington)
+            self.assertEqual((row["signMisses"], row["flips"]), (misses, 0))
+            self.assertAlmostEqual(row["pairedMae"], mae, places=2)
+            self.assertAlmostEqual(row["stressedMae"], stress, places=2)
+
     def test_drift_uses_both_sides_and_only_earlier_games(self):
         start = date(2025, 1, 1)
         games = [
