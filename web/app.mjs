@@ -178,10 +178,10 @@ function robustness(report) {
     const [lo,hi]=detail.resampled
     const strongest=detail.dates.reduce((a,b)=>Math.abs(a.difference)>Math.abs(b.difference)?a:b)
     sensitivity='<details id="influence"><summary>Which dates and teams drive the result?</summary>'+
-      '<p>Squared error gap = Adjusted minus Paired. Positive favors Paired. The median block gap is '+
+      '<p>We square each miss so big mistakes count more. MSE is the average of those squared misses. Subtract Paired’s MSE from Adjusted’s. A positive gap means Paired did better. The middle block when we sort by gap has a difference of '+
       signed(detail.medianMse,0)+' points². The largest absolute gap starts '+label(day(strongest.start),true)+'.</p>'+
-      '<p>Resampling pairs of consecutive blocks gave a middle 95% range of '+signed(lo,0)+' to '+signed(hi,0)+
-      ' points² for the mean gap. Both models can win under resampling. These blocks come from one season.</p>'+
+      '<p>We repeatedly drew pairs of neighboring blocks, allowing repeats. The middle 95% of the average gaps ran from '+signed(lo,0)+' to '+signed(hi,0)+
+      ' points². Either model could come out ahead. We only have one season to draw from.</p>'+
       '<p>The last column compares the remaining blocks in ordinary points. A negative value favors Adjusted.</p>'+
       table(['Block start','MSE gap','RMSE gain if omitted'],detail.dates.map(r=>[
         label(day(r.start),true),signed(r.difference,0),signed(r.gainWithout,2)]))+
@@ -189,14 +189,14 @@ function robustness(report) {
       table(['Team','MSE gap (pts²)'],[...detail.teams].sort((a,b)=>Math.abs(b.difference)-Math.abs(a.difference))
       .map(t=>[club(t.code),signed(t.difference,0)]))+'</details>'
   }
-  return '<div><h3>Does the benchmark matter?</h3>'+
-    '<p>Drift multiplies each team’s schedule by the historical league average per game, weighted toward recent games. Each win means Paired had lower error for one full block of 30 teams.</p></div>'+
+  return '<div><h3>What if we compare with a different model?</h3>'+
+    '<p>Drift starts with the league average per game, giving recent games more weight. It multiplies that by the number of games each team plays. Paired gets a win each time it makes smaller errors across all 30 teams for a whole block.</p></div>'+
     '<div class="scroll" tabindex="0" role="region" aria-label="Paired compared with alternative forecasts">'+
     table(['Baseline','Test RMSE','Paired wins','Gain omitting one block'],
       rows.map(r=>[r.baseline,number(r.rmse,2),r.wins+' / '+r.blocks,signed(r.minGain,2)+' to '+signed(r.maxGain,2)]))+
     '</div><div><p>Gain is baseline RMSE minus Paired RMSE in points. The range shows what happens when each block is left out in turn. '+
-    (days===28?'<strong>Omit March 10, 2026 and Adjusted wins by 2.43 points.</strong> ':'')+
-    'This sensitivity check was added after the test. The range is descriptive.</p></div>'+sensitivity
+    (days===28?'<strong>Leave out the 28 days starting March 10, 2026 and Adjusted wins by 2.43 points.</strong> ':'')+
+    'We tried this after the original test. The range only describes what happened that season.</p></div>'+sensitivity
 }
 
 function backtest() {
@@ -208,12 +208,12 @@ function backtest() {
     table(['Model','Validation RMSE','Test RMSE','Test MAE','Bias'],r.models.map(m=>[m.name,number(m.validation,2),number(m.rmse,2),number(m.mae,2),signed(m.bias,2)]))+
     '</div><div><h3>'+r.selected+' reduced test RMSE by '+pct(1-selected.rmse/flat.rmse)+' versus no change</h3>'+
     '<p>RMSE gives larger misses more weight. MAE is the average absolute miss. Positive bias indicates overestimation. Lower error is better.</p>'+
-    '<p>Flat assumes zero change. Form uses the previous 20 games. Adjusted estimates separate team and opponent effects. Paired uses their strength difference. Both regressions consider home court and rest.</p></div>'+
+    '<p>Flat assumes zero change. Form uses the previous 20 games. Adjusted estimates separate team and opponent effects. Paired uses their strength difference. Both models account for home court and rest.</p></div>'+
     robustness(r)+'<details><summary>Error by starting date</summary>'+table(['Start',r.selected,'Flat'],r.byStart.map(o=>[label(day(o.start),true),number(o.selected),number(o.flat)]))+'</details></div>'+
     '<div class="paper"><div><h2>'+pct(r.coverage)+' within the 80% range</h2><p>Active teams only · '+pct(r.activeCoverage)+' across '+r.byCount.filter(x=>x.games>0).reduce((sum,x)=>sum+x.n,0)+' forecasts.</p><p>Ranges use the middle 80% of validation errors, scaled by game count. Opponents share games and teams recur across blocks.</p></div>'+
     '<details><summary>Coverage by game count</summary>'+table(['Games','Forecasts','Within range'],r.byCount.map(o=>[o.games,o.n,pct(o.coverage)]))+'</details>'+
-    '<div><h3>Trading returns unavailable</h3><p>Zero matched contract replays. We lack permitted quotes and corresponding final settlements.</p>'+
-    '<p>The study uses revised boxes and the realized schedule. Cup matchups and postponements may have been unknown at the time. Game forecasts exclude playoffs and title awards.</p>'+
+    '<div><h3>Trading returns unavailable</h3><p>We couldn’t match any prices we’re allowed to use with final settlement values. Without both, we can’t calculate trading returns.</p>'+
+    '<p>We used corrected game stats and the schedule as it actually played out. Cup matchups and postponements may have been unknown at the time. Game forecasts exclude playoffs and title awards.</p>'+
     '<p><a href="/research.html">Read the evidence and limits</a></p></div></div>'
   $('#backtest tbody').rows[r.models.indexOf(selected)].className='highlight'
 }
@@ -226,9 +226,9 @@ function forwardTest() {
   const window=issued.windows[days]
   const rows=Object.entries(window.teams).sort((a,b)=>b[1].estimate-a[1].estimate)
   $('#forward').innerHTML='<div class="ahead"><h2>'+label(day(issued.start))+' – '+label(day(window.endExclusive)-1,true)+'</h2>'+
-    '<p>Pending results · These game-point forecasts were frozen before play. The '+issued.model+' model uses data through '+
-    label(day(issued.through),true)+'. The two days before the window contribute no scores. The estimated ranges have not been tested for this extra delay.</p>'+
-    '<p>Earliest check · '+label(day(window.endExclusive),true)+' Eastern, once all final boxes are available.</p></div>'+
+    '<p>We’re waiting for results. We saved these predictions before the games began. The '+issued.model+' model uses data through '+
+    label(day(issued.through),true)+'. There’s a two-day gap between the last game data we used and the start of this forecast. We haven’t tested how well our ranges work with that lag.</p>'+
+    '<p>Earliest check · '+label(day(window.endExclusive),true)+' Eastern, once we have the final stats for every game.</p></div>'+
     '<div class="scroll" tabindex="0" role="region" aria-label="Forward estimates, scroll for all teams">'+
     table(['Team','Games','Change','80% range'],rows.map(([code,r])=>[
       club(code),r.games,'<strong class="'+sign(r.estimate)+'">'+signed(r.estimate)+'</strong>',
@@ -292,8 +292,8 @@ function dailyForecast(){
   const missing=log.reason==='no_entitlement' && log.decisions===0
   const issuedLater=typeof daily.comparedUtc==='string' && daily.comparedUtc!==issuedUtc
   const notes=comparing?'Gap is Paired minus Adjusted. Form uses the last 20 games. Drift uses the league average weighted toward recent games. All use the same schedule. '+
-    (issuedLater?'Challengers were added at '+new Date(daily.comparedUtc).toISOString().slice(11,16)+' UTC after the original issue. They are excluded from prospective scoring for this issue.':'Forecasts frozen together at issuance.'):
-    'Approximate 80% ranges use past forecast errors. Changes exclude bonuses, playoffs and the Cup final.'
+    (issuedLater?'We added the other models at '+new Date(daily.comparedUtc).toISOString().slice(11,16)+' UTC, after we saved this forecast. We won’t count their results for this one.':'We saved all the forecasts at the same time.'):
+    'We use past mistakes to estimate the 80% range. We leave out bonuses, playoffs and the Cup Final.'
   $('#daily').innerHTML='<div class="paper'+(comparing?' comparing':'')+'"><div class="ahead"><h2 id="dailyTitle">'+
     (comparing?'Where models disagree':'Projected change in game points')+'</h2>'+
     '<p>'+(comparing?'Largest absolute gaps first · All values in points':'Paired model · '+number(seasonGames)+' games this season through '+label(day(through),true))+'</p>'+
@@ -305,7 +305,7 @@ function dailyForecast(){
     '<p class="footnote">'+notes+' <a href="/research.html">How scoring works</a></p></div>'+
     '<aside class="paper"><div class="ahead"><h2>Paper trading</h2>'+
     '<p><strong>'+(missing?log.skipped+' missing quotes':log.skipped+' skipped')+' · '+log.decisions+' decisions'+(missing?' · 0 fills':'')+'</strong></p>'+
-    (missing?'<p><strong>Skip for now.</strong> We lack permission to record live buying and selling prices. Without a price, we can’t tell whether the forecast covers costs.</p>':'')+
+    (missing?'<p><strong>Why we skipped these trades.</strong> We don’t have permission to record live prices. Without them, we can’t tell whether a trade would cover its costs.</p>':'')+
     '<p>'+log.scored+' decisions scored to date. '+(log.scored===0?'Net result unknown.':'')+'</p>'+
     '<p><a href="#checks">View index checks →</a></p>'+
     '<p><a href="#calendar">Compare two fixing dates →</a></p></div>'+
@@ -434,8 +434,8 @@ function showCalendar() {
       try {
         const p=spreadPrice({...values,size:'micro',fair})
         result.textContent='Spread bid '+signed(p.bid)+' / ask '+signed(p.ask)+' points. Assumed fixing difference '+
-          signed(fair,2)+' points. Long later and short earlier '+usd(p.long)+
-          ' net. Short later and long earlier '+usd(p.short)+' net. Hypothetical only. Both legs must be available at once. Margin and timing risks remain.'
+          signed(fair,2)+' points. Buying the later contract and selling the earlier one would leave you with '+usd(p.long)+
+          ' net. Doing the reverse would leave you with '+usd(p.short)+' net. This example assumes you can trade both at once. Delays or a request for more margin could change the result.'
       } catch (error) { result.textContent=error.message }
     }
   }
@@ -509,10 +509,10 @@ function describeScenario(){
   fixing.required=!fixing.disabled
   fixing.min=labelISO(day(data.start)+1)
   fixing.max=labelISO(day(data.start)+days)
-  const warning = 'Assume every scheduled game before the fixing enters on time. Use a starting level through '+label(day(data.through),true)+'. Verify listing and rule changes separately.'
+  const warning = 'Assume every scheduled game before the fixing enters on time. Use the index level through '+label(day(data.through),true)+'. Check that the contract exists and the scoring rules still apply.'
   $('#target').textContent=names[team.code]+' · '+(mode==='date'?warning:model?
     'Apply '+signed(team[days].estimate)+' game points to the level through '+label(day(data.through),true)+'. This retrospective '+days+'-day window has no corresponding listed expiry.' :
-    'Enter your own expected final level and a bid and ask for the same expiry. The game model is excluded.')
+    'Enter where you think the index will finish, plus the bid and ask for that contract. We’ll leave out the game forecast.')
   $('#anchor').textContent=model?'Starting level (pts)':'Expected fixing (pts)'
   $('#result').textContent=''
 }
@@ -537,12 +537,12 @@ function priceTest(event) {
     $('#result').innerHTML='<p>Estimated level · '+number(base+change,2)+' pts'+
       (dated?' from '+games.length+' games ('+signed(change)+' pts)':'')+'</p>'+
       '<div class="outputs">'+side('long','Buy at ask · net')+side('short','Sell at bid · net')+'</div>'+
-      (best?'Only the '+best+' estimate clears costs at this assumed final level. ':
+      (best?'Only the '+best+' estimate clears costs if the index finishes here. ':
         'Neither estimate clears costs. Both sides break even or lose money here. ')+
       (best&&model&&Math.min(low[best],high[best])<0?'The forecast range also includes a loss on that side. ':'')+
-      ' Positive estimates require an ask at or below '+number(Math.ceil(mid.buyBelow)-1,0)+
-      ' or a bid at or above '+number(Math.floor(mid.sellAbove)+1,0)+' pts.'+
-      (dated?' No calibrated range for custom dates.':model?' Ranges reflect game uncertainty only. No listed expiry matches.':' Based entirely on the entered estimate.')
+      'For a gain after costs, you’d need to buy at '+number(Math.ceil(mid.buyBelow)-1,0)+
+      ' points or less, or sell at '+number(Math.floor(mid.sellAbove)+1,0)+' points or more.'+
+      (dated?' We haven’t tested a range for these dates.':model?' The range covers uncertainty about games only. No listed contract ends on this date.':' This calculation uses your estimate alone.')
   } catch(error) { $('#result').textContent=error.message }
 }
 function listen(){

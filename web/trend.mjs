@@ -62,15 +62,15 @@ function draw(){
   last=rows.length-1
   const raw=rows.map(r=>r.levels.get(code))
   const move=raw.at(-1)-raw[0]
-  $('trendAsOf').textContent='Reconstructed index · '+long.format(end.ms)
+  $('trendAsOf').textContent='Our index estimate · '+long.format(end.ms)
   $('trendSummary').innerHTML='<strong>'+number.format(raw.at(-1))+'</strong> '+
     '<b class="'+tone(move)+'">'+signed(move)+' pts</b> <span class="note">since '+short.format(first.ms)+'</span>'
   $('trendBounds').textContent='Low '+number.format(Math.min(...raw))+'  ·  High '+number.format(Math.max(...raw))
   $('trendHelp').textContent=(other?
     'Both lines start at zero on '+short.format(first.ms)+'. The higher line has gained more or lost less. Bars and high/low values belong to '+names[code]+'. ':
-    'The line shows the estimated score. Bars above zero show points gained that day. Bars below show points lost. ')+
+    'The line tracks our estimate of the team’s index. Bars above zero show points gained that day. Bars below show points lost. ')+
     'Tap a date or use the arrow keys. '+
-    (end.date>='2026-12-30'?'Scoring rules under review. ':'')+
+    (end.date>='2026-12-30'?'We’re checking which scoring rules apply. ':'')+
     (end.date==='2027-04-11'?'Excludes qualification awards. ':'')+'No futures prices.'
   if(!size || size.width<140) return
   const base=c=>first.levels.get(c)
@@ -124,7 +124,7 @@ function draw(){
   nearest=p=>Math.round((p-left)*last/(right-left))
   inspect=index=>{
     const i=position=Math.max(0,Math.min(index,last))
-    const daily=i?signed(changes[i])+' pts on day':'Start of range'
+    const daily=i?signed(changes[i])+' pts that day':'Start of range'
     const main=other?signed(line[i])+' pts':number.format(raw[i])
     $('trendReadout').innerHTML='<time datetime="'+rows[i].date+'">'+long.format(rows[i].ms)+'</time>'+
       '<span class="trendKey">'+(other?names[code]+' ':'')+'<b>'+main+'</b></span>'+
@@ -174,7 +174,7 @@ async function load(){
     if(![forecast.through,forecast.lastRegularGame].includes(rows.at(-1).date)) throw new Error('Mismatched issue dates')
     historyDays=rows
   } catch {
-    status.innerHTML='Complete history unavailable for this forecast. <button>Retry history</button>'
+    status.innerHTML='We couldn’t load all the dates for this chart. <button>Retry history</button>'
     status.querySelector('button').onclick=load
     return
   }

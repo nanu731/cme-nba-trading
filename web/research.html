@@ -39,8 +39,8 @@
       <section class="paper">
         <div>
           <h2>Scoring a game</h2>
-          <p>The <a href="/#daily">daily forecasts</a> use completed regular-season games through the previous Eastern day and the schedule at issue time. The <a href="/#outlook">archive</a> preserves the December 19, 2026 retrospective outlook and its hypothetical price calculator.</p>
-          <p>Each FutureSports team index starts at 7,500. For each game, subtract the opponent’s totals from the team’s totals to get the differences below. Include overtime.</p>
+          <p>The <a href="/#daily">daily forecasts</a> use games that finished through yesterday, Eastern time, and the schedule we had when we made the forecast. The <a href="/#outlook">archive</a> preserves the December 19, 2026 retrospective outlook and its hypothetical price calculator.</p>
+          <p>Every team starts the season with 7,500 index points. A basket and an index point are different things. For each game, subtract the opponent’s totals from the team’s totals to get the differences below. Include overtime.</p>
           <p><strong>Game points</strong> = 2 × scoring margin + assist difference + 3 × block difference + 2 × player rebound difference + 8 × steals − 5 × turnovers + result.</p>
           <p>Use only the team’s own steals and turnovers, including team turnovers. Add 50 for a win or subtract 50 for a loss. In <a href="https://futuresports.com/fspi-101/nba-methodology-explained">FutureSports’ 110–108 example</a>, the statistics add 22 points and the win adds 50, for <strong>+72</strong>.</p>
         </div>
@@ -70,7 +70,7 @@
       <section class="paper">
         <div>
           <h2>Forecast error in 2025–26</h2>
-          <p>Read down one column. The smallest number wins because it means a smaller error. RMSE is an error score that gives bigger misses more weight.</p>
+          <p>Read down one column. Lower numbers mean smaller mistakes. A big miss hurts a model’s score more than a small one.</p>
           <p>Paired compares the strength of the two teams and accounts for home court and rest. It had the lowest root mean squared error (RMSE) in 2024–25 validation and again in the test season.</p>
         </div>
         <table aria-label="Test RMSE in points by forecast window, lower is better">
@@ -85,13 +85,13 @@
         </table>
         <div>
           <p>Paired beat Adjusted in 13 of 24 weekly blocks and three of six four-week blocks. Omitting the four weeks starting March 10 changes the winner. The original study keeps that period.</p>
-          <p>Lower RMSE means smaller errors in points, with extra weight on large misses. The estimated 80% ranges covered 79.7% of weekly outcomes and 78.9% of four-week outcomes. <a href="/#backtest">Explore the backtest</a></p>
+          <p>The estimated 80% ranges covered 79.7% of weekly outcomes and 78.9% of four-week outcomes. <a href="/#backtest">Explore the backtest</a></p>
           <p>The separate <a href="/#forward">forward forecasts</a> for all 30 teams were frozen before both windows opened on December 21, 2026. Results are pending.</p>
         </div>
         <details>
           <summary>How reliable is the test?</summary>
           <p>Each forecast used earlier games dating back to 2021–22. The test covered 24 full weeks and six full four-week periods. Teams share games, so the 720 weekly and 180 four-week observations are related.</p>
-          <p>The study applies December 2026 rules to earlier seasons. It uses the schedule as played and revised box scores with known errors. The model omits injuries and roster changes. The December 19 snapshot was built after the window began.</p>
+          <p>We applied the December 2026 rules to older games. We know now which games actually took place. Some game stats still contain errors, even after corrections. The model omits injuries and roster changes. The December 19 snapshot was built after the window began.</p>
         </details>
       </section>
       <section class="paper">
@@ -100,24 +100,24 @@
           <p>A team can win while its futures price falls if the market expected a bigger gain. Contracts settle against the official index close. Neither study window matches a scheduled expiry.</p>
           <p>Each point is worth $0.10 on a <a href="https://www.cmegroup.com/rulebook/CME/I/26.pdf">CME Micro</a> or $10 on a <a href="https://www.cmegroup.com/rulebook/CME/I/25.pdf">standard contract</a>. A buyer pays the ask and a seller receives the bid. Both need to cover fees and slippage.</p>
           <p><strong>Return on investment remains untested.</strong> As of December 20, 2026, the study had no authorized historical order book or completed contract replay.</p>
-          <p>The paper trading log records missing quotes separately. Without permission to capture bids and asks, it skips the decision and assumes no fill. Profit or loss remains unknown.</p>
-          <p>Margin calls can force an early exit. <a href="https://robinhood.com/us/en/learn/articles/sports-performance-index-futures/">Futures losses can exceed deposits.</a></p>
+          <p>We don’t have permission to record live prices. We log each missing price and skip the practice trade. We can’t say what it would’ve earned or lost.</p>
+          <p>If your broker asks for more money and you can’t put it up, you may have to exit early. <a href="https://robinhood.com/us/en/learn/articles/sports-performance-index-futures/">Futures losses can exceed deposits.</a></p>
         </div>
       </section>
       <section class="paper">
         <div>
-          <h2>What changes between fixings?</h2>
-          <p>The <a href="/#calendar">calendar</a> splits a frozen schedule at two dates. A game before both fixings contributes to both levels. Its direct effect cancels in the difference. A game between them affects only the later level.</p>
-          <p>Buying the later Micro and selling the earlier one costs the later ask minus the earlier bid in points. The reverse receives the later bid minus the earlier ask. Each scenario assumes one of each, held to its own settlement. Late scores, rule changes, interim margin calls and partial execution can all change the economics.</p>
+          <h2>Which games matter when you compare two dates?</h2>
+          <p>The <a href="/#calendar">calendar</a> uses the same schedule for both dates. Earlier games count toward both totals, so they cancel out when you subtract one total from the other. Games between the dates count only toward the second total.</p>
+          <p>Buying the later Micro and selling the earlier one costs the later ask minus the earlier bid in points. The reverse receives the later bid minus the earlier ask. We assume you hold both contracts until each ends. The result can change if scores arrive late, the rules change, your broker asks for more money or only one of your two orders goes through.</p>
           <p>The dates are hypothetical. <a href="https://www.cmegroup.com/rulebook/CME/I/26.pdf#page=2">Weekly Micro contracts</a> use Tuesday of the following week. Monthlies use the first trading day of the following month. Both target the 9 a.m. Chicago index close, subject to publication rules.</p>
         </div>
       </section>
       <section class="paper">
         <div>
-          <h2>Why daily marks stay out</h2>
-          <p><a href="https://www.cftc.gov/filings/ptc/ptc11302660247.pdf#page=20">Appendix G of CME’s November 30 NBA launch filing</a> documents a 9:59–10:00 a.m. Central daily settlement window for all seven products. The <a href="https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/1962835973">October 23 general guide</a> predates the filing and gives 9:14–9:15 a.m. for the lead month.</p>
-          <p>Courtline has yet to verify which procedure, fallback or exception CME applied on any given day. A daily mark can arise without a trade. The 9 a.m. index fixing for final settlement is separate.</p>
-          <p>Before judging a forecast, match the official publication, scoring version and corrections to the same team and fixing. An unresolved mismatch blocks a market conclusion.</p>
+          <h2>Why don’t we use daily settlement prices?</h2>
+          <p><a href="https://www.cftc.gov/filings/ptc/ptc11302660247.pdf#page=20">Appendix G of CME’s November 30 NBA launch filing</a> gives a 9:59–10:00 a.m. Central daily settlement window for all seven products. The <a href="https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/1962835973">October 23 general guide</a> predates the filing and gives 9:14–9:15 a.m. for the lead month.</p>
+          <p>CME sets a daily price for open contracts, even when nobody trades. We haven’t confirmed which rule CME used on each day. When a contract ends, the official 9 a.m. index value determines the final payout.</p>
+          <p>Before you judge a forecast, check the team, date, scoring rules and any corrections against the official release. If they don’t line up, you can’t tell how well the forecast did.</p>
         </div>
       </section>
     </div>
