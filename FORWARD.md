@@ -11,6 +11,12 @@ The [study](STUDY.md) chose Paired on both horizons. This separate check uses th
 
 The two-day gap means less recent information than in the historical test. The approximate 80% ranges use the original validation residual deciles for each horizon, without recalibration for that gap. Each horizon gives only one block. The shorter window sits inside the longer one, and teams share games. No forward accuracy or trading advantage has been established.
 
+## Separate Rotation comparison
+
+On December 20, 2026 at 17:27:36 UTC we saved [60 independent Rotation projections](web/rotation-forward.json) using the same December 18 history and schedule. SHA-256 is `8dd73a8c600b17ff7ab87886465ebbc15ceeacd92cfad536788f21400cfeef5a`. No information from the December 19 or 20 results entered these forecasts. No game-specific reports were available for these dates at the shared cutoff. The [player model](ROTATION.md) uses past minutes, starting groups and opponent profiles. It fits separate regressions with complete 2022–23 through 2025–26 blocks, then updates player histories through December 18. The Paired ranges apply only to Paired.
+
+The [cloud scorer](cloud_score.mjs) requires the original Paired forecast hash, matching horizon and game counts for all teams. It reuses the first verified actuals from Paired. Compare RMSE at each horizon and retain MAE and bias privately. The [Forward page](https://cme-nba-trading.pages.dev/#forward) reads the two league RMSE values after verification. Neither comparison changes the scanner. This single issue cannot establish a persistent advantage.
+
 ## Audit
 
 The SHA-256 of the issued file is `c7e96f65545c408f62664053f3d3c9d6b87f84ffe8ec2263b19c283bf7ba6d2b`. Git records the initial addition and its timestamp. Check the original commit for provenance. The timestamp alone cannot independently prove public availability.

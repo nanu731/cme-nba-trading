@@ -29,17 +29,20 @@ Issue-day checks use the first day's frozen matchup projections. They keep each 
 
 For each complete window it saves team realizations, root mean squared error against a zero-change baseline, mean absolute error, bias, interval coverage and separate coverage for active teams. Overlapping dates and shared opponents make these observations dependent. Shortened season-end windows stay out of full-horizon scores. Forecasting ends April 11, 2027. April 12–14 are reserved for outstanding basketball scores and retries of the closing index checks. The separate [December 21 study](FORWARD.md) keeps its own dates and forecasts. Scoring files stay private pending review.
 
+The separate [Rotation comparison](ROTATION.md) scores a single December 21 issue at both horizons. It uses the outcomes saved by the original Paired forward check. A missing or invalid Rotation input leaves the Paired score intact and is retried on subsequent runs. Only the matched aggregate RMSE values appear under `forwardRmse` in a successful status response. Team scores stay private. The rolling daily models and manual scanner are unchanged.
+
 **Trading performance remains unmeasured.** A later authorized study would require executable bids and asks with size, exact instrument definitions, independently reconciled fixing inputs, fees, slippage and official settlements. [The replay](REPLAY.md) checks one-contract scenarios. A favorable forecast error alone cannot establish positive expected value after costs.
 
 ## Maintenance
 
-[Worker deployment](cloud_deploy.py) uses the existing Wrangler installation, the original sealed forecast and no-entitlement paper batch, the public companion and the frozen forward study. All four migration inputs are checked against known SHA-256 values before upload. Changing the program requires a deliberate deployment. Daily results are private database records independent of the deployed code.
+[Worker deployment](cloud_deploy.py) uses the existing Wrangler installation, the original sealed forecast and no-entitlement paper batch, the public companion and both frozen forward studies. All five inputs are checked against known SHA-256 values before upload. Changing the program requires a deliberate deployment. Daily results are private database records independent of the deployed code.
 
 | Private SQLite key | Content |
 | --- | --- |
 | `capture/<day>`, `season/<day>` | Normalized inputs, summary bridge IDs, Cup game and scoring slate |
 | `issue/<day>`, `paper/<day>` | First sealed forecast and first quote coverage check |
 | `score/<day>/<days>`, `forward/<days>` | Scored daily and December 21 windows |
+| `rotation/<days>` | December 21 player forecasts and errors using the first verified Paired outcomes |
 | `report/<timestamp>`, `latestAlerts` | Historical checks and latest private discrepancies |
 | `error/<timestamp>` | Failure diagnostics |
 

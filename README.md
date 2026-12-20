@@ -12,7 +12,7 @@ Courtline forecasts how regular-season games could change the FutureSports perfo
 - [Scanner](https://cme-nba-trading.pages.dev/#scanner) ranks all teams with a bid, ask and explicit costs for one fixing. Switch between 1–7 and 8–28 days, then sort by long, short or the better side. Select a team to see its break-even levels, shared games and one-game stress test. [Research and evidence](RESEARCH.md#steve-eisman-and-the-manual-scanner) explain the assumptions.
 - [Index checks](https://cme-nba-trading.pages.dev/#checks) show the arithmetic behind each estimate and whether an official comparison is possible. [Calendar](https://cme-nba-trading.pages.dev/#calendar) isolates the games between two hypothetical settlement dates.
 - [Archive](https://cme-nba-trading.pages.dev/#outlook) includes the price calculator. A buyer pays the ask and a seller receives the bid. The calculator uses the entered costs and slippage. Each point is worth $0.10 on a Micro or $10 on a standard contract.
-- [Backtest](https://cme-nba-trading.pages.dev/#backtest) measures historical forecast error. [Forward](https://cme-nba-trading.pages.dev/#forward) preserves a separate set of predictions made before play.
+- [Backtest](https://cme-nba-trading.pages.dev/#backtest) compares the player and team forecasts by horizon and team. [Forward](https://cme-nba-trading.pages.dev/#forward) pairs the 60 sealed Rotation forecasts with the original Paired predictions made before play.
 
 ## Verify a checkout
 
@@ -32,6 +32,7 @@ For a local preview, serve the checked-in snapshots with `python3 -m http.server
 | Optional check | Requirements | Command |
 | --- | --- | --- |
 | Basketball source consistency | R with dplyr | `Rscript --vanilla test_nba_sources.R` |
+| Injury report cutoff and identity checks | R with dplyr | `Rscript --vanilla test_injury_history.R` |
 | Navigation, prices and logo fallbacks | Playwright, Chrome, local preview, network access to ESPN | `node check_web.cjs` |
 | Chart values, comparison and keyboard navigation | Playwright, Chrome and local preview | `node check_trend.cjs` |
 
@@ -46,6 +47,7 @@ For a local preview, serve the checked-in snapshots with `python3 -m http.server
 | Scheduling and storage | [cloud_worker.mjs](cloud_worker.mjs), [cloud_job.mjs](cloud_job.mjs) | Schedule alarms and preserve dated issues, checks and the private paper journal in SQLite |
 | Delivery | [web](web/), [pages_mcp.py](pages_mcp.py) | Serve the static site and four public JSON routes through Cloudflare Pages |
 | Reference implementation | [daily.py](daily.py), [forecast.py](forecast.py), [study.py](study.py) | Reproduce the historical experiment and check the JavaScript model |
+| Player research | [rotation.py](rotation.py), [rotation_study.py](rotation_study.py), [rotation_forward.py](rotation_forward.py) | Project minutes and lineup matchups, compare forecasts and verify the separate player issue |
 
 See [operations](DAILY.md) for the alarm schedule and recovery behavior. The production job runs independently of the Mac. The [standalone replay](REPLAY.md) and [paper rules](PAPER.md) document what additional market data and permissions a trading study would require.
 
@@ -58,7 +60,9 @@ The 2024–25 validation season selected Paired. The table shows its 2025–26 r
 | 7 days | 24 | 229.52 | 186.64 | 79.7% |
 | 28 days | 6 | 663.39 | 488.32 | 78.9% |
 
-These results measure game contributions. Teams share games, and historical schedules and corrected statistics introduce hindsight. The model excludes news, injuries, playoffs and milestone awards. The [economic review](RESEARCH.md) explains why forecast accuracy alone cannot establish a trading edge.
+The separate [Rotation study](ROTATION.md) tested 15 combinations of three models. Rotation alone reduced 2025–26 test RMSE to 181.04 and 468.73. Most of the improvement came in the final four weeks. This was a retrospective experiment on a season we had seen. Daily and the scanner still use Paired while both models face a new [forward test](FORWARD.md).
+
+These results measure game contributions. Teams share games, and historical schedules and corrected statistics introduce hindsight. Paired excludes injuries. Both models exclude playoffs and milestone awards. The [economic review](RESEARCH.md) explains why forecast accuracy alone cannot establish a trading edge.
 
 - **Methods** · [Protocol](SPEC.md) · [Scoring rules](MECHANICS.md) · [Contract economics](MARKETS.md) · [Team profiles](TEAMS.md)
 - **Evidence** · [Study](STUDY.md) · [Window data](windows.csv) · [Sensitivity](SENSITIVITY.md) · [Forward test](FORWARD.md)
