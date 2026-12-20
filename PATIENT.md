@@ -49,7 +49,7 @@ These are analytic roles following the [supplied guide](https://docs.google.com/
 | The practitioner wants confirmation. The historian expects the quote to incorporate it. | Match old and fresh forecasts to old and fresh books for the identical fixing. |
 | The channel's recovery case allows years. The practitioner faces a fixed deadline. | Give zero game contribution to a return occurring after the eligible games. Score a later expiry separately. |
 | Twiggs spreads risk across indicators. The skeptic sees potentially repeated information. | Remove one input at a time on new dates and group repeated teams and shared fixtures. [Earlier research](RESEARCH.md#steve-eisman-and-the-manual-scanner) documents shared model errors. |
-| The academic predicts an average gain under ideal information use. The skeptic questions who captures it. | Compare both model revisions against a contemporaneous benchmark and net scenarios after costs. |
+| The academic says optimally used extra information cannot increase expected squared error. The skeptic questions who captures it. | Compare both model revisions against a contemporaneous benchmark and net scenarios after costs. |
 
 **Strongest evidence** comes from the practitioner's contractual deadline and directly matched errors below. **Weakest** is any inference about mispricing from an audience incentive. **Consensus** requires preserving what was knowable at each decision. **Blind spot** is which quotes vanish while someone checks the news. **Decisive question** is whether delayed decisions improve net results per scheduled opportunity once vanished prices and forgone entries stay in the comparison.
 
@@ -64,7 +64,7 @@ We re-ran [Paired and Form](forecast.py) on the [frozen games](basketball.json.g
 | 2025–26 Paired | 195.06 | 192.55 | 189.91 | 187.21 | 19/21 |
 | 2025–26 Form | 209.82 | 207.72 | 205.48 | 201.44 | 16/21 |
 
-Lower root mean squared error (RMSE) in game-contribution points is better. A weekly win compares average squared errors across all teams. Form uses each team's trailing 20 games. In 2025–26 its improvement of 8.38 points slightly exceeded Paired's 7.84. Paired remained more accurate at each lead. The two dates when refreshing Paired hurt were the weeks starting December 23 and January 6. The six final weeks of the original four-week blocks alone gave Paired five wins each season. Omitting the final four weeks in 2025–26 still lowered Paired RMSE from 191.31 to 184.96.
+Lower root mean squared error (RMSE) in game-contribution points is better. A weekly win compares average squared errors across all teams. Form uses each team's trailing 20 games. Using unrounded values, the 2025–26 improvement for Form was 8.38 points, slightly more than Paired's 7.84. Paired remained more accurate at each lead. The two dates when refreshing Paired hurt were the weeks starting December 23 and January 6. The six final weeks of the original four-week blocks alone gave Paired five wins each season. Omitting the final four weeks in 2025–26 still lowered Paired RMSE from 191.31 to 184.96.
 
 This is a post-hoc comparison on known outcomes. Prior forecasts were reconstructed, future schedules may have changed, teams share games and training histories overlap. These observations cannot establish statistical independence, live accuracy or the value of a futures position. A contract held from the earlier date also includes intervening index changes. The replay deliberately isolates the last week.
 

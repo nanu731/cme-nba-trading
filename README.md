@@ -9,7 +9,7 @@ Courtline forecasts how regular-season games could change the FutureSports perfo
 ## Read the dashboard
 
 - [Daily](https://cme-nba-trading.pages.dev/#daily) pairs the selected team's history with its forecast. The chart controls look back. The 7-day and 28-day buttons at the top look ahead.
-- [Scanner](https://cme-nba-trading.pages.dev/#scanner) ranks all teams with a bid, ask and explicit costs for one fixing. Switch between 1–7 and 8–28 days, then sort by long, short or the better side. Select a team to see its break-even levels, shared games and one-game stress test. [Research and evidence](RESEARCH.md#steve-eisman-and-the-manual-scanner) explain the assumptions.
+- [Scanner](https://cme-nba-trading.pages.dev/#scanner) ranks all teams with a bid, ask and explicit costs for one fixing. Switch between 1–7 and 8–28 days, then sort by long, short or the better side. Select a team to see the [historical range by games remaining](RANGES.md), then enter costs and a quote for the break-even pace, both sides of a miss and a warning when opposing positions repeat a shared risk. The [investor research](INVESTORS.md) explains the assumptions.
 - [Index checks](https://cme-nba-trading.pages.dev/#checks) show the arithmetic behind each estimate and whether an official comparison is possible. [Calendar](https://cme-nba-trading.pages.dev/#calendar) isolates the games between two hypothetical settlement dates.
 - [Archive](https://cme-nba-trading.pages.dev/#outlook) includes the price calculator. A buyer pays the ask and a seller receives the bid. The calculator uses the entered costs and slippage. Each point is worth $0.10 on a Micro or $10 on a standard contract.
 - [Backtest](https://cme-nba-trading.pages.dev/#backtest) compares player and team forecasts, including [rosters, minutes and recent trades](DEPTH.md) across six four-week periods. [Forward](https://cme-nba-trading.pages.dev/#forward) pairs the 60 sealed Rotation forecasts with the original Paired predictions made before play.
@@ -69,6 +69,7 @@ These results measure game contributions. Teams share games, and historical sche
 
 - **Methods** · [Protocol](SPEC.md) · [Scoring rules](MECHANICS.md) · [Contract economics](MARKETS.md) · [Team profiles](TEAMS.md)
 - **Evidence** · [Study](STUDY.md) · [Window data](windows.csv) · [Sensitivity](SENSITIVITY.md) · [Forward test](FORWARD.md)
+- **Investor studies** · [Conclusions and sources](INVESTORS.md) · [Testing when to combine forecasts](PERSISTENCE.md) · [Scanner calibration](RANGES.md)
 - **Data quality** · [Basketball sources](NBA_SOURCES.md) · [Official index checks](RECONCILIATION.md) · [Quote permissions](DATA_ACCESS.md) · [Project history](STATUS.md)
 
 ## Data and licensing
