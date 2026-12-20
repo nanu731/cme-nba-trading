@@ -66,3 +66,118 @@ def bridge(row, summary):
             three_point_field_goals_made=stats["threePointFieldGoalsMade-threePointFieldGoalsAttempted"].split("-")[0]))
     ingest.normalize([final], boxes, through=row["game_date"])
     return final, boxes
+
+
+def freeze(path, value):
+    """First complete issue wins, including when two jobs run at once."""
+    import os
+    from tempfile import NamedTemporaryFile
+    raw = (json.dumps(value, allow_nan=False, separators=(",", ":"))+"\n").encode()
+    path.parent.mkdir(exist_ok=True, parents=True)
+    with NamedTemporaryFile(dir=path.parent) as f:
+        f.write(raw)
+        f.flush()
+        os.fsync(f.fileno())
+        try:
+            os.link(f.name, path)
+        except FileExistsError:
+            return False
+    return True
+
+
+def previous_seasons():
+    raw = gzip.decompress((ROOT/"basketball.json.gz").read_bytes())
+    if hashlib.sha256(raw).hexdigest() != json.loads((ROOT/"sources.json").read_text())["games_sha256"]:
+        raise ValueError("Frozen basketball input changed")
+    return [row for row in json.loads(raw) if row["season"] < SEASON]
+
+
+def origin(now):
+    if now.tzinfo is None:
+        raise ValueError("Timezone required")
+    return now.astimezone(ingest.EASTERN).date()
+
+
+def plan(games, now):
+    start = origin(now)
+    day = start.isoformat()
+    season = [g for g in games if g["season"] == SEASON]
+    appearances = [(g["date"], g[role]) for g in season for role in ("home","away")]
+    if (len(set(appearances)) != len(appearances) or
+            Counter(t for _,t in appearances) != Counter({code:82 for code in ingest.TEAMS})):
+        raise ValueError("Schedule coverage mismatch")
+    if any((g["date"] < day) != (g[k] is not None) for g in games for k in ("h","a")):
+        raise ValueError("Missing earlier final or result from forecast window")
+    last = max(g["date"] for g in season)
+    if day > last:
+        raise ValueError("Regular season ended")
+    teams = profiles(season, SEASON)
+    if set(teams) != ingest.TEAMS:
+        raise ValueError("Missing team history")
+    with (ROOT/"windows.csv").open() as handle:
+        validation = [r for r in csv.DictReader(handle) if r["split"]=="validation"]
+    for n in (7,28):
+        residuals = [(int(r["actual"])-float(r["Paired"])) / np.sqrt(int(r["games"]))
+                     for r in validation if int(r["days"])==n and int(r["games"])]
+        quantiles = np.quantile(residuals,[0.1,0.9])
+        forecasts = project(games,day,n)
+        for team in teams:
+            p = forecasts[team]
+            low, high = bounds(p["Paired"],p["games"],quantiles)
+            fixtures = [dict(date=f["date"],opp=f["opp"],venue=f["venue"],
+                             rest=f["rest"],change=f["Paired"]) for f in p["fixtures"]]
+            teams[team][str(n)] = dict(estimate=p["Paired"],low=float(low),high=float(high),
+                                       fixtures=fixtures,games=len(fixtures))
+    return dict(issuedUtc=now.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00","Z"),
+                start=day, through=(start-timedelta(days=1)).isoformat(), model="Paired",
+                lastRegularGame=last, seasonGames=sum(g["h"] is not None for g in season),
+                teams=list(teams.values()))
+
+
+def download(url, path):
+    """Only publicly documented basketball archives and schedule-identified finals."""
+    with urlopen(url, timeout=40) as response:
+        raw = response.read()
+    if not raw or raw.lstrip().startswith(b"<"):
+        raise ValueError("Invalid feed response for "+path.name)
+    path.write_bytes(raw)
+
+
+def csv_rows(path):
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def collect(folder, now, *, fetch=True):
+    """Fetch one dated snapshot. Only recent missing finals can use the live path."""
+    folder.mkdir(parents=True, exist_ok=True)
+    if fetch:
+        for name, tag in FILES.items():
+            download(ingest.RELEASES+tag+"/"+name, folder/name)
+    schedule = csv_rows(folder/"nba_schedule_2027.csv")
+    boxes = csv_rows(folder/"team_box_2027.csv")
+    start = origin(now)
+    through = (start-timedelta(days=1)).isoformat()
+    count = Counter(r["game_id"] for r in boxes)
+    patches = []
+    for i, row in enumerate(schedule):
+        gid = row["game_id"]
+        if (row["season_type"] != "2" or row["status_type_name"]=="STATUS_POSTPONED"
+                or "Championship" in row["notes_headline"] or "All-Star" in row["notes_headline"]):
+            continue
+        if row["game_date"] == start.isoformat():
+            if (row["status_type_name"] != "STATUS_SCHEDULED" or
+                    datetime.fromisoformat(row["date"].replace("Z","+00:00")) <= now):
+                raise ValueError("First tip has passed. Skip the late forecast.")
+        if row["game_date"] > through or (row["status_type_name"]=="STATUS_FINAL" and count[gid]==2):
+            continue
+        if not gid.isdecimal() or (start-date.fromisoformat(row["game_date"])).days>3:
+            raise ValueError("Missing historical game "+gid)
+        path = folder/("summary_"+gid+".json")
+        if fetch:
+            download(SUMMARY+gid, path)
+        schedule[i], additions = bridge(row, json.loads(path.read_bytes()))
+        boxes = [b for b in boxes if b["game_id"] != gid] + additions
+        patches.append(gid)
+    season = ingest.normalize(schedule,boxes,through=through)
+    return season, patches

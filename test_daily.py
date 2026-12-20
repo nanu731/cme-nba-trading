@@ -44,3 +44,32 @@ class BridgeTest(unittest.TestCase):
             part[keys[-1]]=bad
             with self.assertRaises(ValueError):
                 bridge(self.schedule, changed)
+
+
+class DailyTest(unittest.TestCase):
+    def test_archive_is_preserved_and_windows_start_on_issue_day(self):
+        from daily import plan
+        import gzip, json
+        from pathlib import Path
+        from datetime import datetime, timezone
+        games=json.loads(gzip.decompress(Path("basketball.json.gz").read_bytes()))
+        output=plan(games, datetime(2026,12,19,16,tzinfo=timezone.utc))
+        self.assertEqual(output["start"],"2026-12-19")
+        self.assertEqual(output["through"],"2026-12-18")
+        self.assertEqual(output["seasonGames"],410)
+        self.assertEqual(len(output["teams"]),30)
+        sas=next(t for t in output["teams"] if t["code"]=="SAS")
+        self.assertAlmostEqual(sas["7"]["estimate"],255.79579836,5)
+        self.assertEqual(sas["7"]["fixtures"][-1]["date"],"2026-12-25")
+        with self.assertRaises(ValueError):
+            plan(games,datetime(2026,12,20,16,tzinfo=timezone.utc))
+
+    def test_no_forward_date_or_rewriting_daily_records(self):
+        from daily import freeze
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as target:
+            path=Path(target)/'issued.json'
+            self.assertTrue(freeze(path, {"a":1}))
+            self.assertFalse(freeze(path, {"a":2}))
+            self.assertEqual(path.read_text().strip(),'{"a":1}')
