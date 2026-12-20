@@ -2,6 +2,10 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Investor research and fixing scenarios
+
+Resumed at 2510a93. Read the [research instructions](https://docs.google.com/document/d/1FW_lU06dN5511W6rb7pGloayd_VbbzzeMtRgZ1hNLzo/edit?tab=t.0), requested and read the [new research conversation](https://chatgpt.com/c/6b27635e-5128-83ea-ac5e-3dc710a8895e), checked Stock Unlock's valuation workflow and recovered the [Eisman review](RESEARCH.md#steve-eisman-and-the-manual-scanner). Three separate source reviews cover [Damodaran](DAMODARAN.md), [Carlson](CARLSON.md) and [both Patient Investor sources](PATIENT.md). The council prioritized comparable forecasts, price hurdles and explicit uncertainty. See the [decision before replay](SPEC.md#investor-research--decision-before-replay). Next, test persistence and matched game counts and verify the scanner.
+
 ## Rotation roster and minutes follow-up
 
 Resumed from d1e4ca7 on main. The ECC council led to [prespecified checks](SPEC.md#depth--roster-and-minutes-experiment) in ea2bf6c and 176d9f5. Separate agents assembled NBA movements, opening rosters and evaluation, followed by independent timing, method and numerical audits. The review caught same-day sender attribution and distinguished a 0:00 appearance from an absent player. The [full results](DEPTH.md) and 1,800 matched forecasts in 5231556 retain negative results.
