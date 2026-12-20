@@ -2,6 +2,15 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Independent player model
+
+Resumed on main at 72767bc. The ECC council recorded the [comparison protocol](SPEC.md#rotation-challenger--december-20-2026) in db46ee5 before scoring. Agents worked separately on participant boxes, injury cutoffs and evaluation. Independent reviewers checked identity, time boundaries, numerical results and delivery. See the [research and data limits](ROTATION.md) and [forward protocol](FORWARD.md).
+
+- Rotation uses player rates, prior minutes, observed starts, available reports and opposing player profiles. A reviewer reproduced the 1,800 validation and test predictions in a94f485 without team forecasts. On the 15-point grid, validation chose Rotation alone twice. Its retrospective 2025–26 test RMSE was 181.04 against Paired's 186.64 at seven days and 468.73 against 488.32 at 28 days. Removing March 10 through April 6 shrinks both gains below 1%. Resampling adjacent dates includes reversals at both horizons. The daily forecasts and scanner retain Paired.
+- 90d370f froze all 60 Rotation estimates before December 21 using the original cutoff and schedule. This is a single comparison. Worker release 0b2c3d31-deef-4351-bd62-565abe19594e uses ebbebb8 to score both models against the same verified actuals. Only league RMSE is added to the status feed after verification. [Cloudflare Pages release c0d34308](https://c0d34308.cme-nba-trading.pages.dev/#backtest) serves 404d54f. Verified the [public Forward view](https://cme-nba-trading.pages.dev/#forward), seven matching assets, a healthy prior run and the next alarm on December 21 at 15:05 UTC. The journal still shows 30 gaps and no decisions.
+- Private inputs reproduced the full fit and sealed forecasts. A clean tracked checkout passed 72 Python tests, 57 Node tests, both R checks and offline reproduction. Local and production Chrome suites passed at five widths. Synthetic status responses in an isolated browser showed both aggregate results without changing the service. No dependencies, paid services, trades or new permissions.
+- Next checks are December 28, 2026 and January 18, 2027 Eastern, subject to complete boxes and a matching schedule. For later prospective tests, prioritize rosters and minute accuracy. A larger sample and permitted executable prices, costs and settlement data are still needed to assess economic value.
+
 ## Manual scanner and Eisman research
 
 Resumed at 934455b. The [scanner](https://cme-nba-trading.pages.dev/#scanner) runs on [Pages release f544ac9d](https://f544ac9d.cme-nba-trading.pages.dev/#scanner), published through Cloudflare MCP from b5bf642. No Worker changes, costs, dependencies, live quotes or new permissions. Verified the existing 16:15 UTC cloud run succeeded for December 20 with 414 finals, 30 gaps and the next alarm set for December 21 at 15:05 UTC.
