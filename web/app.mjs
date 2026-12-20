@@ -301,6 +301,66 @@ function backtest() {
   $('#originalModels tbody').rows[r.models.indexOf(selected)].className='highlight'
 }
 
+let trialRequest
+async function showTrial(){
+  const panel=$('#trial')
+  trialRequest??=snapshot('trial.json')
+  const trial=await trialRequest
+  if(trial?.pending===true && Number.isFinite(day(trial.start))){
+    panel.innerHTML='<div class="ahead"><h2>Daily comparison · '+days+' days</h2><p>First run scheduled for '+
+      label(day(trial.start),true)+'. No matched forecasts yet.</p></div>'
+    return
+  }
+  const w=trial?.windows?.[days]
+  const models=['Paired','Rotation','Persistence']
+  const codes=Object.keys(names).sort((a,b)=>names[a].localeCompare(names[b]))
+  const count=v=>Number.isSafeInteger(v)&&v>=0
+  const valid=row=>count(row?.games)&&models.every(m=>Number.isFinite(row[m]))
+  const errors=row=>['rmse','mae'].every(key=>models.every(m=>{
+    const v=row?.[key]?.[m]
+    return Number.isFinite(v)&&v>=0
+  }))
+  if(!w || !Number.isFinite(day(trial.start)) || ![w.pending,w.blocked,w.scored].every(count) ||
+     (w.teams && (day(w.due)!==day(trial.start)+days || !codes.every(c=>valid(w.teams[c])))) ||
+     (w.scored && (!errors(w) || !(day(w.latest?.start)+days<=day(trial.start)) ||
+       !codes.every(c=>errors(w.byTeam?.[c])&&valid(w.latest.teams?.[c])&&Number.isSafeInteger(w.latest.teams[c].actual))))){
+    panel.innerHTML='<p class="ahead">Daily comparison unavailable. <a href="">Reload to check again</a>.</p>'
+    return
+  }
+  const options=[]
+  if(w.teams)options.push(['forecast','Forecasts'])
+  if(w.scored)options.push(['latest','Last scored'],['mae','Average miss'],['rmse','RMSE'])
+  const status=w.teams?'Forecasts start '+label(day(trial.start),true)+'. First check '+label(day(w.due),true)+'.':
+    w.due?'No complete set of three forecasts for this date.':'No full '+days+'-day window left this season.'
+  panel.innerHTML='<div class="ahead"><h2>Daily comparison · '+days+' days</h2>'+
+    '<p>As of '+label(day(trial.start),true)+' · Forecast dates scored '+w.scored+' · Pending '+w.pending+
+    ' · Blocked '+w.blocked+'</p><p>'+status+' We score a date only when all 30 teams match the original schedule. Overlapping dates reuse games.</p>'+
+    '<p>Rotation uses a fixed Dec 18, 2026 fit and daily player updates. '+
+    (Number.isFinite(day(trial.playerThrough))?'Player box scores through '+label(day(trial.playerThrough),true)+'. ':'')+
+    'No live injury reports.</p>'+
+    (w.scored?'<p>Lower is better. Average miss counts every point equally. RMSE gives more weight to big misses.</p>':
+      '<p>No completed comparisons yet. We’ll show errors here once a full window checks out.</p>')+'</div>'+
+    (w.scored?table(['Model','Average miss','RMSE'],models.map(m=>[m,number(w.mae[m],2),number(w.rmse[m],2)])):'')+
+    (options.length?'<div class="toolbar"><h3>Team results</h3><label>Show <select>'+
+      options.map(([key,text])=>'<option value="'+key+'">'+text+'</option>').join('')+'</select></label></div>'+
+      '<div class="scroll" tabindex="0" role="region" aria-label="Thirty teams, in index points"></div>':'')
+  const choice=panel.querySelector('select')
+  if(!choice)return
+  choice.onchange=()=>{
+    const key=choice.value, latest=key==='latest', metric=key==='mae'||key==='rmse'
+    const heading=metric?choice.selectedOptions[0].text:label(day(latest?w.latest.start:trial.start),true)
+    panel.querySelector('h3').textContent=heading+' · Index points'
+    const headers=metric?['Team']:['Team','Games']
+    if(latest)headers.push('Actual')
+    panel.querySelector('.scroll').innerHTML=table([...headers,...models],codes.map(c=>{
+      if(metric)return [club(c),...models.map(m=>number(w.byTeam[c][key][m],2))]
+      const row=(latest?w.latest:w).teams[c]
+      return [club(c),row.games,...(latest?[signed(row.actual)]:[]),...models.map(m=>signed(row[m]))]
+    }))
+  }
+  choice.onchange()
+}
+
 function showForwardScore(){
   const r=forwardScores?.[days]
   if(!playerIssue || ![r?.Paired,r?.Rotation].every(v=>Number.isFinite(v)&&v>=0))return
@@ -316,7 +376,7 @@ function forwardTest() {
   const window=issued.windows[days]
   const players=playerIssue?.windows[days].teams
   const rows=Object.entries(window.teams).sort((a,b)=>b[1].estimate-a[1].estimate)
-  $('#forward').innerHTML='<div class="ahead"><h2>'+label(day(issued.start))+' – '+label(day(window.endExclusive)-1,true)+'</h2>'+
+  $('#forward').innerHTML='<div class="ahead"><p class="kicker">Original test · Saved Dec 20, 2026 UTC</p><h2>'+label(day(issued.start))+' – '+label(day(window.endExclusive)-1,true)+'</h2>'+
     '<p>Paired looks at teams. Rotation projects who will play and for how long. We saved both forecasts using games through '+
     label(day(issued.through),true)+'. Neither saw the next two days of results or any injury updates for these games. The range belongs to Paired alone.</p>'+
     '<p id="forwardResult">'+(players?'No verified comparison yet. Earliest check · '+label(day(window.endExclusive),true)+
@@ -573,6 +633,7 @@ function refresh(){
     ['#outlook','#backtest','#forward','#calendar','#checks','#scanner'].includes(location.hash)?location.hash:'#daily'
   if (paper.open) paper.close()
   for (const id of ['#daily','#outlook','#forward','#backtest','#calendar','#checks','#scanner']) $(id).hidden=id!==view
+  $('#trial').hidden=view!=='#forward'
   for (const guide of $$('[data-guide]')) guide.hidden=guide.dataset.guide!==view
   $('.switch').hidden=view==='#calendar'||view==='#checks'||view==='#scanner'
   checkFreshness()
@@ -580,7 +641,7 @@ function refresh(){
   $('#caption').textContent={'#daily':'','#backtest':'Basketball forecast accuracy · No trading returns',
     '#checks':'FSPI · Independent estimates for 30 NBA teams',
     '#scanner':'Compare one contract held to the end. Prices stay in this tab. No orders or paper fills.',
-    '#forward':'Issued Dec 20, 2026 UTC  ·  30 teams  ·  No trading positions',
+    '#forward':'30 teams · Regular-season index points · No trading returns',
     '#calendar':daily?'Forecast for '+label(day(daily.start),true)+' · Game dates in Eastern time · Schedule scenarios only':'Daily issue unavailable',
     '#outlook':'Retrospective snapshot through '+label(day(data.through),true)+'  ·  No live prices'}[view]
   for (const a of $$('nav a')) {
@@ -592,7 +653,7 @@ function refresh(){
   else if(view==='#checks'||view==='#scanner') return
   else if(view==='#calendar') showCalendar()
   else if(view==='#backtest') backtest()
-  else if(view==='#forward') forwardTest()
+  else if(view==='#forward') {forwardTest();showTrial()}
   else {board(); detail()}
 }
 

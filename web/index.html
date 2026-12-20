@@ -82,7 +82,7 @@
         <summary>Why save a prediction before the games?</summary>
         <div>
           <p><strong>Keep the original guess</strong>We saved each prediction before the first game so we can’t change the answer after seeing the scores.</p>
-          <p><strong>Read a row</strong>Paired and Rotation each guess how many index points the team will gain or lose over the same games. If the two numbers have opposite signs, the models disagree about the direction. Only Paired has a range.</p>
+          <p><strong>Read a row</strong>Paired looks at team history. Rotation looks at who plays. Persistence averages their guesses unless Rotation is higher twice or lower twice, one forecast window apart. Then it goes with Rotation.</p>
           <p><strong>Wait for results</strong>After the games, check how far off we were. Even a perfect guess can lose money if you paid too much for the contract.</p>
         </div>
       </details>
@@ -201,6 +201,9 @@
         </div>
       </section>
       <section id="backtest" hidden></section>
+      <section id="trial" class="paper" aria-label="Daily forward comparisons" hidden>
+        <p class="ahead" role="status">Checking the daily comparison…</p>
+      </section>
       <section id="forward" class="paper" hidden></section>
       <section id="trend" class="paper" aria-label="Reconstructed team index">
         <p id="trendStatus" class="note" role="status">Loading team history…</p>

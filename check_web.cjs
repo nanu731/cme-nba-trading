@@ -333,6 +333,29 @@ async function run() {
     await find('#quote button').click()
     assert.match(await find('#result').innerText(),/7,664\.33 pts from 2 games/)
     await page.keyboard.press('Escape')
+    // Pre-launch and missing data must leave the original test readable.
+    const waiting=await browser.newPage()
+    waiting.setDefaultTimeout(5000)
+    await waiting.route('**/trial.json',r=>r.fulfill({json:{start:'2026-12-21',pending:true}}))
+    await waiting.goto(new URL('#forward',url).href)
+    await waiting.locator('#trial h2').waitFor()
+    assert.match(await waiting.locator('#trial').innerText(),/First run scheduled for Dec 21, 2026/)
+    await waiting.route('**/trial.json',r=>r.fulfill({status:404}))
+    await waiting.reload()
+    await waiting.locator('#trial a').waitFor()
+    assert.equal(await waiting.locator('#forward tbody tr').count(),30)
+    await waiting.close()
+    // Simulate a matured daily comparison without altering the original sealed study.
+    const clubs=fn=>Object.fromEntries(Object.keys(names).map(code=>[code,fn()]))
+    const points={games:3,Paired:8,Rotation:12,Persistence:10}
+    const totals={Paired:2,Rotation:2,Persistence:0}
+    const metrics={mae:totals,rmse:totals}
+    const trial={start:'2027-01-04',playerThrough:'2027-01-02',windows:{
+      7:{due:'2027-01-11',teams:clubs(()=>points),pending:7,blocked:0,scored:1,...metrics,
+        byTeam:clubs(()=>metrics),latest:{start:'2026-12-28',teams:clubs(()=>({...points,actual:10}))}},
+      28:{due:'2027-02-01',teams:null,pending:14,blocked:0,scored:0},
+    }}
+    await page.route('**/trial.json',r=>r.fulfill({json:trial}))
     await find('nav a[href="#forward"]').click()
     await find('#forward tbody').waitFor()
     assert.equal(await find('#forward tbody tr').count(),30)
@@ -340,6 +363,21 @@ async function run() {
     const rotation=require('./web/rotation.json')
     for(const n of [7,28]){
       await find('[data-days="'+n+'"]').click()
+      if(n===7){
+        await find('#trial select').waitFor()
+        assert.match(await find('#trial').innerText(),/through Jan 2, 2027/)
+        assert.equal(await find('#trial .scroll tbody tr').count(),30)
+        await find('#trial select').selectOption('latest')
+        assert.equal(await find('#trial .scroll th').nth(2).innerText(),'Actual')
+        for(const metric of ['mae','rmse']){
+          await find('#trial select').selectOption(metric)
+          assert.deepEqual(await find('#trial .scroll tbody tr').first().locator('td:not(:first-child)').allTextContents(),['2','2','0'])
+        }
+      }else{
+        await find('#trial select').waitFor({state:'detached'})
+        assert.match(await find('#trial').innerText(),/No complete set/)
+        assert.equal(await find('#trial table').count(),0)
+      }
       const shown=await find('#forward tbody tr').evaluateAll(rows=>rows.map(row=>
         [row.querySelector('.club').title,row.cells[3].textContent]))
       for(const [code,r] of Object.entries(players.windows[n].teams)){
@@ -383,6 +421,11 @@ async function run() {
         await guide.locator('summary').press('Enter')
         assert(await guide.locator('p').first().isVisible())
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+hash)
+        if(hash==='#forward'){
+          await find('[data-days="7"]').click()
+          await find('#trial select').selectOption('latest')
+          assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+' daily trial')
+        }
         if(hash==='#backtest') assert(await find('#rotationModels').evaluate(el=>el.scrollWidth<=el.clientWidth),width+' player models')
         if(hash==='#backtest') assert(await find('#depthModels').evaluate(el=>el.scrollWidth<=el.clientWidth),width+' roster models')
         await guide.locator('summary').press('Space')
@@ -456,6 +499,7 @@ async function run() {
     await find('#teamName').waitFor()
     assert.deepEqual(errors,[])
     await page.route('**/rotation-forward.json',r=>r.fulfill({json:{}}))
+    await page.route('**/trial.json',r=>r.fulfill({json:{windows:{7:{},28:{}}}}))
     await page.route('**/depth.json',r=>r.fulfill({json:{7:{n:720,blocks:24}}}))
     await page.route('**/rotation.json',r=>r.fulfill({json:{7:{n:720,blocks:24}}}))
     await page.waitForLoadState('networkidle')
@@ -463,6 +507,8 @@ async function run() {
     await find('nav a[href="#forward"]').click()
     await find('#forward tbody').waitFor()
     assert.match(await find('#forwardResult').innerText(),/unavailable/)
+    await find('#trial a').waitFor()
+    assert.match(await find('#trial').innerText(),/unavailable/)
     assert.equal(await find('#forward tbody tr').count(),30)
     await find('nav a[href="#backtest"]').click()
     await find('#backtest h2').first().waitFor()
