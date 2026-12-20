@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { price } from './web/pricing.mjs'
 
-const teams = new Set(('ATL BOS BKN CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM ' +
+export const teams = new Set(('ATL BOS BKN CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM ' +
   'MIA MIL MIN NOP NYK OKC ORL PHI PHX POR SAC SAS TOR UTA WAS').split(' '))
 const clock = new Intl.DateTimeFormat('en-US', {
   timeZone: 'America/Chicago', weekday: 'short', day: 'numeric', month: 'numeric',
@@ -12,7 +12,7 @@ function check(ok, reason) {
   if (!ok) throw new Error(reason)
 }
 
-function time(value) {
+export function time(value) {
   const ms = Date.parse(value)
   check(typeof value === 'string' && Number.isFinite(ms) &&
     new Date(ms).toISOString() === value.replace(/(T\d\d:\d\d:\d\d)Z$/, '$1.000Z'),
@@ -64,7 +64,7 @@ function index(rows, fields, expiryField = 'expiry') {
   return records
 }
 
-function definitions(rows) {
+export function definitions(rows) {
   const records = index(rows, ['updatedAt', 'receivedAt', 'activationAt', 'contractMonth'], 'lastTradeAt')
   const ends = new Map()
   const weekly = new Set()
@@ -122,18 +122,21 @@ function decide(f, q, d) {
   return { inputs, side, expectedUSD: side === 'flat' ? 0 : expected[side] }
 }
 
-export function replay(forecasts, quotes, settlements, instruments, now = Date.now()) {
+export function decisionsFor(forecasts, quotes, instruments) {
   const listings = definitions(instruments)
   const models = index(forecasts, ['cutoffAt', 'createdAt', 'decisionAt', 'fair', 'fee', 'slip'])
   const books = index(quotes, ['quotedAt', 'receivedAt', 'executable', 'bid', 'ask', 'bidSize', 'askSize'])
   check(models.size === listings.size, 'Unmatched instrument definitions')
   check(models.size === books.size, 'Unmatched quotes')
-  const decisions = Array.from(models, ([key, f]) => {
+  return Array.from(models, ([key, f]) => {
     check(listings.get(key)?.securityId === f.securityId, 'Missing matching instrument definition')
     check(books.get(key)?.securityId === f.securityId, 'Missing matching quote')
     return { key, f, ...decide(f, books.get(key), listings.get(key)) }
   })
+}
 
+export function replay(forecasts, quotes, settlements, instruments, now = Date.now()) {
+  const decisions = decisionsFor(forecasts, quotes, instruments)
   const finals = index(settlements, ['publishedAt', 'kind', 'level'])
   check(decisions.length === finals.size, 'Unmatched settlements')
   return decisions.map(({ key, f, inputs, side, expectedUSD }) => {

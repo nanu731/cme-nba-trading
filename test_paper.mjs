@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { paper } from './paper.mjs'
+import { teams } from './replay.mjs'
+
+// Synthetic records with a controlled clock. No observed books or fills.
+const now = Date.parse('2026-12-20T15:05:00Z')
+const issuedUtc = '2026-12-20T15:04:00.000Z'
+const day = {
+  start: '2026-12-20', through: '2026-12-19', issuedUtc,
+  teams: Array.from(teams, code => ({ code, 28: { fixtures: [
+    { date: '2026-12-21', change: 10 }, { date: '2026-12-22', change: 500 },
+  ] } })),
+}
+const permission = {
+  source: 'synthetic grant', researchAndReplay: true,
+  validFrom: '2026-12-15T00:00:00Z', validUntil: '2027-01-01T00:00:00Z',
+}
+const identity = { team: 'BOS', product: 'BOS4B', size: 'micro', securityId: '123' }
+const expiry = '2026-12-22T15:00:00Z'
+const instrument = {
+  ...identity, source: 'synthetic definition', contractMonth: '202612',
+  activationAt: '2026-12-14T23:00:00Z', updatedAt: '2026-12-14T20:00:00Z',
+  receivedAt: '2026-12-20T14:00:00Z', lastTradeAt: expiry,
+}
+const quote = {
+  ...identity, expiry, source: 'synthetic book', bid: 7498, ask: 7500, bidSize: 1, askSize: 2,
+  executable: true, quotedAt: '2026-12-20T15:04:59Z', receivedAt: '2026-12-20T15:04:59.900Z',
+}
+const basis = {
+  ...identity, expiry, source: 'synthetic reconciliation', verified: true, through: day.through,
+  cutoffAt: '2026-12-20T15:01:00Z', level: 7500, gameDates: ['2026-12-21'], otherChange: 5,
+  entryUSD: 0.15, brokerUSD: 0.05, settlementUSD: 0.1, otherUSD: 0, slip: 2,
+}
+const final = {
+  ...identity, expiry, source: 'synthetic final', kind: 'final', level: 7490.25,
+  publishedAt: '2026-12-22T15:00:01Z',
+}
+
+function setup() {
+  const dir = mkdtempSync(join(tmpdir(), 'courtline-'))
+  const put = (name, data) => writeFileSync(join(dir, name + '.json'), JSON.stringify(data))
+  const read = () => readFileSync(join(dir, 'paper.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+  put('instruments', [instrument])
+  put('quotes', [quote])
+  put('basis', [basis])
+  return { put, read, run: (d = day, at = now) => paper(dir, d, at) }
+}
+
+test('no entitlement records exactly 30 explicit gaps and freezes them across retries', () => {
+  const { run, read, put } = setup()
+  const first = run()
+  assert.equal(first.skipped, 30)
+  assert.deepEqual(first.reasons, { no_entitlement: 30 })
+  assert.equal(first.netUSD, null)
+  put('authorized', permission)
+  assert.deepEqual(run(), first)
+  assert.equal(read().length, 1)
+  assert.equal(new Set(read()[0].rows.map(r => r.team)).size, 30)
+  assert.ok(read()[0].rows.every(r => r.quote === null))
+})
+
+test('incomplete forecast, absent records and invalid input still record all teams', () => {
+  for (const [name, value] of [['authorized', { ...permission, researchAndReplay: false }],
+    ['instruments', []], ['instruments', [instrument, instrument]], ['quotes', []],
+    ['quotes', [quote, quote]], ['basis', []], ['basis', [null]], ['quotes', {}]]) {
+    const { run, put } = setup()
+    put('authorized', permission)
+    put(name, value)
+    assert.equal(run().skipped, 30)
+  }
+  const { run, put } = setup()
+  put('authorized', permission)
+  assert.equal(run({ start: day.start }).skipped, 30)
+})
+
+test('rejects old, future, pre-forecast and unverified quotes or incomplete costs and schedule', () => {
+  for (const [name, bad] of [
+    ...[{ quotedAt: issuedUtc }, { quotedAt: '2026-12-20T15:04:54Z' },
+      { receivedAt: '2026-12-20T15:05:01Z' }, { executable: false }, { askSize: 0 },
+      { securityId: '999' }, { bid: 7500 }].map(b => ['quotes', { ...quote, ...b }]),
+    ...[{ verified: false }, { brokerUSD: null }, { entryUSD: -1 }, { slip: undefined },
+      { gameDates: [] }, { otherChange: undefined }, { through: '2026-12-18' },
+      { cutoffAt: '2026-12-20T15:04:01Z' }].map(b => ['basis', { ...basis, ...b }]),
+  ]) {
+    const { run, put } = setup()
+    put('authorized', permission)
+    put(name, [bad])
+    assert.equal(run().decisions, 0, JSON.stringify(bad))
+  }
+})
+
+test('one pre-expiry decision, only in-window games, later final and cost stresses exactly once', () => {
+  const { run, put, read } = setup()
+  put('authorized', permission)
+  put('settlements', [final])
+  const first = run()
+  assert.equal(first.long, 1)
+  assert.equal(first.pending, 1)
+  assert.equal(first.skipped, 29)
+  assert.equal(first.scored, 0)
+  assert.equal(first.netUSD, null)
+  const row = read()[0].rows.find(r => r.team === 'BOS')
+  assert.equal(row.forecast.fair, 7515)
+  assert.equal(row.expectedUSD, 1)
+  const next = { ...day, start: '2026-12-21', through: day.start, issuedUtc: '2026-12-21T15:04:00Z' }
+  assert.equal(run(next, now + 86400000).reasons.already_decided, 1)
+  const later = Date.parse(final.publishedAt)
+  put('settlements', [{ ...final, kind: 'daily' }])
+  assert.equal(run(next, later).pending, 1)
+  put('settlements', [final])
+  const scored = run(next, later)
+  assert.equal(scored.scored, 1)
+  assert.equal(scored.netUSD, -1.475)
+  assert.equal(scored.pending, 0)
+  assert.deepEqual(run(next, later), scored)
+  assert.equal(read().length, 3)
+  assert.equal(read().at(-1).result.extraTickUSD, -1.575)
+})
+
+test('an expired grant, stale forecast, changed schedule or postseason exposure blocks a decision', () => {
+  for (const [auth, d] of [
+    [{ ...permission, validUntil: new Date(now).toISOString() }, day],
+    [{ ...permission, validFrom: issuedUtc }, day],
+    [permission, { ...day, issuedUtc: '2026-12-20T13:00:00Z' }],
+    [permission, { ...day, lastRegularGame: '2026-12-21' }],
+    [permission, { ...day, teams: day.teams.slice(1) }],
+    [permission, { ...day, teams: day.teams.map(t => ({ ...t, 28: { ...t[28], games: 3 } })) }],
+  ]) {
+    const { run, put } = setup()
+    put('authorized', auth)
+    assert.equal(run(d).decisions, 0)
+  }
+})
+
+test('short and flat forecasts remain distinct without treating abstention as cash profit', () => {
+  for (const [level, side] of [[7475, 'short'], [7490, 'flat']]) {
+    const { run, put } = setup()
+    put('authorized', permission)
+    put('basis', [{ ...basis, level }])
+    assert.equal(run()[side], 1)
+    put('settlements', [final])
+    const totals = run(day, Date.parse(final.publishedAt))
+    assert.equal(totals.scored, 1)
+    assert.equal(totals.netUSD, side === 'short' ? 0.275 : null)
+  }
+})
+
+test('a revised expiry under a different weekly digit cannot reuse a still-open security ID', () => {
+  const { run, put } = setup()
+  put('authorized', permission)
+  assert.equal(run().long, 1)
+  const next = { ...day, start: '2026-12-21', through: day.start, issuedUtc: '2026-12-21T15:04:00Z' }
+  const product = 'BOS5B'
+  const expiry = '2026-12-29T15:00:00Z'
+  put('instruments', [{ ...instrument, product, lastTradeAt: expiry, receivedAt: '2026-12-21T14:00:00Z' }])
+  put('quotes', [{ ...quote, product, expiry, quotedAt: '2026-12-21T15:04:59Z', receivedAt: '2026-12-21T15:04:59Z' }])
+  put('basis', [{ ...basis, product, expiry, through: day.start, cutoffAt: '2026-12-21T15:01:00Z',
+    gameDates: ['2026-12-21', '2026-12-22'] }])
+  const second = run(next, now + 86400000)
+  assert.equal(second.reasons.invalid_inputs, 1)
+  assert.equal(second.pending, 1)
+})
