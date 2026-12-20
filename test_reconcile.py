@@ -1,4 +1,5 @@
 import csv
+import gzip
 import json
 import unittest
 from pathlib import Path
@@ -26,9 +27,9 @@ class IndexCheckTest(unittest.TestCase):
         self.bos=["2026-12-18","NBABOS","7572.00","2026-12-19T15:00:00Z","fixture-1"]
         self.den=["2026-12-18","NBADEN","7424.99","2026-12-19T15:00:00Z","fixture-1"]
 
-    def write(self,rows):
+    def write(self,rows,day="2026-12-18"):
         (self.official/"grant.json").write_text(json.dumps(self.grant))
-        with (self.official/"2026-12-18.csv").open("w") as f:
+        with (self.official/(day+".csv")).open("w") as f:
             writer=csv.writer(f)
             writer.writerow(["close_date","symbol","level","published_utc","release"])
             writer.writerows(rows)
@@ -74,15 +75,66 @@ class IndexCheckTest(unittest.TestCase):
         self.assertEqual(self.latest()["BOS"]["status"],"no_license")
 
     def test_cup_final_replaces_result_and_adds_title_once(self):
-        with patch("reconcile.ingest.box",side_effect=[HOME,AWAY]):
-            final=dict(notes_headline="NBA Cup Championship",game_id="1",game_date="2026-12-11",
-                       season="2027",status_type_name="STATUS_FINAL",status_type_completed="true",
-                       home_abbreviation="BOS",away_abbreviation="DEN")
-            boxes=[dict(game_id="1",team_home_away=s) for s in ("home","away")]
-            for schedule,pair in [([],boxes),([final,final],boxes),([final],boxes[:1]),([final],boxes+boxes)]:
+        common=dict(game_id="1",game_date="2026-12-11",season="2027",season_type="2")
+        final=dict(common,notes_headline="NBA Cup Championship",date="2026-12-12T01:00Z",
+                   neutral_site="true",status_type_name="STATUS_FINAL",status_type_completed="true",
+                   home_abbreviation="BOS",away_abbreviation="DEN",home_score="110",away_score="108")
+        boxes=[]
+        for side,team in [("home",HOME),("away",AWAY)]:
+            boxes.append(dict(common,team_home_away=side,team_abbreviation=final[side+"_abbreviation"],
+                              team_score=str(team["pts"]),field_goals_made="38",
+                              three_point_field_goals_made="12",free_throws_made=str(team["pts"]-88),
+                              assists=str(team["ast"]),blocks=str(team["blk"]),steals=str(team["stl"]),
+                              turnovers=str(team["tov"]),team_turnovers="0",total_turnovers=str(team["tov"]),
+                              offensive_rebounds="10",defensive_rebounds=str(team["reb"]-10),
+                              total_rebounds=str(team["reb"])))
+        self.assertEqual(reconcile.cup([final],boxes),{"BOS":372,"DEN":-50})
+        for schedule,pair in [([],boxes),([final,final],boxes),([final],boxes[:1]),([final],boxes+boxes),
+                              ([final,dict(final,notes_headline="")],boxes),
+                              ([final],[dict(boxes[0],steals="999"),boxes[1]]),
+                              ([dict(final,season_type="1")],boxes),
+                              ([dict(final,date="2026-12-13T01:00Z")],boxes)]:
+            with self.subTest(schedule=schedule,pair=pair), self.assertRaises(ValueError):
+                reconcile.cup(schedule,pair)
+
+    def test_missing_or_inconsistent_season_cannot_generate_levels(self):
+        with self.assertRaises(ValueError):
+            reconcile.compare(self.root,[],{},self.close,self.now)
+        games=json.loads(gzip.decompress(Path("basketball.json.gz").read_bytes()))
+        season=[g for g in games if g["season"]==2026]
+        duplicate=next(g["date"] for g in season[1:] if g["home"]==season[0]["home"])
+        issued=dict(through="2026-12-18",seasonGames=410)
+        (self.root/"audit.json").write_text("{}")
+        with patch("reconcile.daily.csv_rows",return_value=[]), patch("reconcile.cup",return_value={}):
+            for bad,issue in [(season,dict(issued,seasonGames=409)),(season[:-1],issued),
+                              ([dict(season[0],season=2025)]+season[1:],issued),
+                              ([dict(season[0],home="XXX")]+season[1:],issued),
+                              ([dict(season[0],a=None)]+season[1:],issued),
+                              ([dict(season[0],date=duplicate)]+season[1:],issued),
+                              (season[:-1]+[dict(season[-1],a=AWAY,h=HOME)],issued)]:
                 with self.assertRaises(ValueError):
-                    reconcile.cup(schedule,pair)
-            self.assertEqual(reconcile.cup([final],boxes),{"BOS":372,"DEN":-50})
+                    reconcile.check(self.root,self.root,bad,issue,self.now)
+            self.assertFalse((self.root/"checks-latest.json").exists())
+            result=reconcile.check(self.root,self.root,season,issued,self.now)
+            self.assertEqual({r["code"] for r in result["days"][-1]["rows"]},ingest.TEAMS)
+
+    def test_final_close_needs_qualification_evidence_even_if_level_agrees(self):
+        self.grant["validUntil"]="2027-04-30T00:00:00Z"
+        self.write([["2027-04-11","NBABOS","7572.00","2027-04-12T14:00:00Z","final"],
+                    ["2027-04-11","NBADEN","7575.00","2027-04-12T14:00:00Z","final"]],"2027-04-11")
+        report=reconcile.compare(self.root,[self.game],{},date(2027,4,11),
+                                 datetime(2027,4,12,15,tzinfo=timezone.utc))
+        last=report["days"][-1]
+        self.assertTrue(last["qualificationUnresolved"])
+        rows={r["code"]:r for r in last["rows"]}
+        for team in ("BOS","DEN"):
+            self.assertEqual(rows[team]["status"],"qualification_unresolved")
+            self.assertIsNone(rows[team]["differenceCents"])
+        self.assertEqual(rows["ATL"]["status"],"missing")
+        self.assertEqual(report["alerts"],[])
+        view=reconcile.public(report)["days"][-1]
+        self.assertTrue(view["methodReview"])
+        self.assertEqual(set(view),{"date","dueUtc","methodReview","rows"})
 
     def test_revisions_keep_prior_private_results(self):
         self.write([self.bos,self.den])

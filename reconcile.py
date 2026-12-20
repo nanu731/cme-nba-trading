@@ -17,6 +17,7 @@ from forecast import contributions
 
 
 FIRST = date(2026,12,14)
+LAST = date(2027,4,11)
 CENTRAL = ZoneInfo("America/Chicago")
 FIELDS = ["close_date","symbol","level","published_utc","release"]
 SYMBOLS = {"NBA"+code:code for code in ingest.TEAMS}
@@ -30,24 +31,19 @@ def cup(schedule, boxes):
     # In this season the Cup final precedes the first published close. The other
     # Cup games already count as regular-season games. Keep the forecast unchanged.
     final, = [g for g in schedule if "NBA Cup Championship" in g["notes_headline"]]
-    if (final["season"]!="2027" or final["status_type_name"]!="STATUS_FINAL"
-            or final["status_type_completed"]!="true" or date.fromisoformat(final["game_date"])>=FIRST):
+    if (final["season"]!="2027" or date.fromisoformat(final["game_date"])>=FIRST
+            or sum(g["game_id"]==final["game_id"] for g in schedule)!=1):
         raise ValueError("Unverified Cup final")
-    pair=[r for r in boxes if r["game_id"]==final["game_id"]]
-    if sorted(r["team_home_away"] for r in pair)!=["away","home"]:
-        raise ValueError("Cup box pair incomplete or duplicated")
-    teams={}
-    for side in ("home","away"):
-        row=next(r for r in pair if r["team_home_away"]==side)
-        teams[ingest.team(final[side+"_abbreviation"])]=ingest.box(row,final,side)
-    if len(teams)!=2:
+    # Bypass only the Cup headline exclusion on a copy, retaining all game and box checks.
+    game, = ingest.normalize([dict(final,notes_headline="")],boxes,through=FIRST.isoformat())
+    if game["home"]==game["away"]:
         raise ValueError("Invalid Cup matchup")
     result={}
-    for team, own in teams.items():
-        other, = [box for code,box in teams.items() if code!=team]
+    for side,opp in (("home","a"),("away","h")):
+        own,other=game[side[0]],game[opp]
         parts=contributions(own,other)
         parts["Result"]=350 if own["pts"]>other["pts"] else -25
-        result[team]=sum(parts.values())
+        result[game[side]]=sum(parts.values())
     return result
 
 
@@ -100,7 +96,7 @@ def levels(folder,label,now,license_ref):
 
 
 def compare(records,season,bonus,through,now):
-    if not FIRST<=through<=date(2027,4,11) or now.tzinfo is None:
+    if not FIRST<=through<=LAST or now.tzinfo is None:
         raise ValueError("Unsupported comparison day")
     folder=records/"official"
     license_ref=grant(folder,now)
@@ -112,6 +108,8 @@ def compare(records,season,bonus,through,now):
         label=max(FIRST,date.fromisoformat(g["date"]))
         for side,opp in (("home","a"),("away","h")):
             changes[label][g[side]]+=sum(contributions(g[side[0]],g[opp]).values())
+    if not changes:
+        raise ValueError("No completed games through comparison day")
     days,alerts,totals=[],[],Counter()
     label=FIRST
     while label<=through:
@@ -125,7 +123,10 @@ def compare(records,season,bonus,through,now):
             record=official.get(code)
             diff=None
             status="invalid" if code in official else fallback
-            if record:
+            # The last regular-season close can include qualification awards absent from boxes.
+            if record and label==LAST:
+                status="qualification_unresolved"
+            elif record:
                 diff=estimate*100-int(Decimal(record["level"])*100)
                 status="discrepancy" if diff else "match"
                 if diff:
@@ -134,7 +135,7 @@ def compare(records,season,bonus,through,now):
             rows.append(dict(code=code,regular=totals[code],cup=amount,estimate=estimate,
                              status=status,official=record,differenceCents=diff))
         days.append(dict(date=label.isoformat(),dueUtc=due(label).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                         methodReview=review,rows=rows,sourceHash=digest))
+                         methodReview=review,qualificationUnresolved=label==LAST,rows=rows,sourceHash=digest))
         label+=timedelta(days=1)
     return dict(checkedUtc=now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 days=days,licenseRef=license_ref,alerts=alerts)
@@ -167,6 +168,15 @@ def save(records,report):
 
 
 def check(records,folder,season,issued,now):
+    appearances=[(g["date"],g[side]) for g in season for side in ("home","away")]
+    if (any(g["season"]!=daily.SEASON for g in season)
+            or len(set(appearances))!=len(appearances)
+            or Counter(team for _,team in appearances)!=Counter({code:82 for code in ingest.TEAMS})):
+        raise ValueError("Index schedule coverage mismatch")
+    if (sum(g["date"]<=issued["through"] for g in season)!=issued["seasonGames"]
+            or any((g["date"]<=issued["through"])!=(g[side] is not None)
+                   for g in season for side in ("h","a"))):
+        raise ValueError("Index finals differ from the issued season")
     bonus=cup(daily.csv_rows(folder/"nba_schedule_2027.csv"),daily.csv_rows(folder/"team_box_2027.csv"))
     report=compare(records,season,bonus,date.fromisoformat(issued["through"]),now)
     report["inputAudit"]=hashlib.sha256((folder/"audit.json").read_bytes()).hexdigest()
