@@ -26,6 +26,7 @@ const form = $('#quote')
 const search = $('.search input')
 let data, issued, daily, comparisons, team, days = 7, sort = 'estimate', direction = -1, panel = 'games'
 let lastScenario
+let compareDaily=false
 const points = path => {
   let total = 0
   return path.map(row => ({x:day(row.date), y:total += row.move}))
@@ -217,9 +218,17 @@ function dailyForecast(){
   const end=Math.min(day(start)+days-1,day(lastRegularGame))
   $('#caption').textContent=label(day(start),true)+' – '+label(end,true)+' Eastern · Regular season only'
   const rows=[...daily.teams].sort((a,b)=>b[days].estimate-a[days].estimate)
+  const ready=rows.every(t=>['Adjusted','Form','Drift'].every(k=>Number.isFinite(t[days].benchmarks?.[k])))
+  const comparing=ready && compareDaily
+  const gap=t=>t[days].estimate-t[days].benchmarks.Adjusted
   const scale=Math.max(1,...rows.map(t=>Math.max(-t[days].low,t[days].high)))
   const x=n=>(86+82*n/scale).toFixed(1)
-  const comparison=table(['Team','Games','Change','80% range','Change relative to zero'],rows.map(t=>{
+  const comparison=comparing?table(['Team','Paired','Adjusted','Gap','Form','Drift'],
+    rows.sort((a,b)=>Math.abs(gap(b))-Math.abs(gap(a))).map(t=>{
+      const {estimate,benchmarks:b}=t[days]
+      return ['<span title="'+names[t.code]+'">'+t.code+'</span>',signed(estimate),signed(b.Adjusted),
+        '<strong>'+signed(gap(t))+'</strong>',signed(b.Form),signed(b.Drift)]
+    })):table(['Team','Games','Change','80% range','Change relative to zero'],rows.map(t=>{
     const p=t[days]
     return ['<span class="tag">'+t.code+'</span><span class="fullName">'+names[t.code]+'</span>',p.games,
       '<strong class="'+sign(p.estimate)+'">'+signed(p.estimate)+'</strong>',signed(p.low,0)+' to '+signed(p.high,0),
@@ -228,16 +237,27 @@ function dailyForecast(){
       '<circle cx="'+x(p.estimate)+'" cy="9" r="4" fill="#234cd9"/></svg>']
   }))
   const missing=log.reason==='no_entitlement' && log.decisions===0
-  $('#daily').innerHTML='<div class="paper"><div class="ahead"><h2 id="dailyTitle">Projected change in game points</h2>'+
-    '<p>Paired model · '+number(seasonGames)+' games this season through '+label(day(through),true)+'</p></div>'+
+  const issuedLater=typeof daily.comparedUtc==='string' && daily.comparedUtc!==issuedUtc
+  const notes=comparing?'Gap is Paired minus Adjusted. Form uses the last 20 games. Drift uses the league average weighted toward recent games. All use the same schedule. '+
+    (issuedLater?'Challengers were added at '+new Date(daily.comparedUtc).toISOString().slice(11,16)+' UTC after the original issue. They are excluded from prospective scoring for this issue.':'Forecasts frozen together at issuance.'):
+    'Approximate 80% ranges use past forecast errors. Changes exclude bonuses, playoffs and the Cup final.'
+  $('#daily').innerHTML='<div class="paper'+(comparing?' comparing':'')+'"><div class="ahead"><h2 id="dailyTitle">'+
+    (comparing?'Where models disagree':'Projected change in game points')+'</h2>'+
+    '<p>'+(comparing?'Largest absolute gaps first · All values in points':'Paired model · '+number(seasonGames)+' games this season through '+label(day(through),true))+'</p>'+
+    (ready?'<button id="compare">'+(comparing?'Show forecast ranges':'Compare forecast models')+'</button>':'')+'</div>'+
     '<div class="scroll" tabindex="0" role="region" aria-labelledby="dailyTitle">'+comparison+'</div>'+
-    '<p class="footnote">Approximate 80% ranges use past forecast errors. Changes exclude bonuses, playoffs and the Cup final. <a href="/research.html">How scoring works</a></p></div>'+
+    '<p class="footnote">'+notes+' <a href="/research.html">How scoring works</a></p></div>'+
     '<aside class="paper"><div class="ahead"><h2>Paper trading</h2>'+
     '<p><strong>'+(missing?log.skipped+' missing quotes':log.skipped+' skipped')+' · '+log.decisions+' decisions'+(missing?' · 0 fills':'')+'</strong></p>'+
     (missing?'<p>The log records each missing quote. We have no permission to capture live bids and asks.</p>':'')+
     '<p>'+log.scored+' decisions scored to date. '+(log.scored===0?'Net result unknown.':'')+'</p>'+
     '<p><a href="#calendar">Compare two fixing dates →</a></p></div>'+
     '<p class="footnote">Issued '+label(day(issuedUtc.slice(0,10)),true)+' at '+issuedUtc.slice(11,16)+' UTC. Game forecasts exclude futures prices and official index levels.</p></aside>'
+  if(ready) $('#compare').onclick=()=>{
+    compareDaily=!compareDaily
+    dailyForecast()
+    $('#compare').focus({preventScroll:true})
+  }
 }
 
 function showCalendar() {

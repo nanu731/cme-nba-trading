@@ -248,6 +248,10 @@ def public_snapshot(issued, report):
         public["28"]["fixtures"] = [
             {k:f[k] for k in ("date","opp","venue","change")}
             for f in original["28"].get("fixtures",[])]
+        for n in ("7","28"):
+            if "benchmarks" in original[n]:
+                public[n]["benchmarks"] = {k:original[n]["benchmarks"][k]
+                                            for k in ("Drift","Form","Adjusted")}
     view["paper"] = {k:report[k] for k in ["skipped","decisions","scored"]}
     view["paper"]["reason"] = ("no_entitlement" if report["reasons"].get("no_entitlement")==30
                               else "private_inputs")

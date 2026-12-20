@@ -38,6 +38,23 @@ async function run() {
           [p.low,p.high].map(v=>Number(v.toFixed(0))))
       })
     }
+    for (const horizon of [7,28]) {
+      await find('[data-days="'+horizon+'"]').click()
+      await find('#compare').click()
+      const differences=await find('.comparing tbody tr').evaluateAll(rows=>rows.map(tr=>Array.from(tr.cells,c=>c.textContent)))
+      assert.equal(differences.length,30)
+      let previous=Infinity
+      for (const [code,paired,adjusted,gap,form,drift] of differences) {
+        const p=daily.teams.find(t=>t.code===code)[horizon]
+        const expected=p.estimate-p.benchmarks.Adjusted
+        assert(Math.abs(expected)<=previous)
+        previous=Math.abs(expected)
+        const actual=[paired,adjusted,gap,form,drift].map(s=>Number(s.replace('−','-').replace(',','')))
+        const values=[p.estimate,p.benchmarks.Adjusted,expected,p.benchmarks.Form,p.benchmarks.Drift]
+        assert(actual.every((a,i)=>Math.abs(a-values[i])<.051))
+      }
+      await find('#compare').click()
+    }
     await find('nav a[href="#calendar"]').click()
     if (Date.parse(daily.lastRegularGame)-Date.parse(daily.start)>=2*86400000) {
       await find('#calBoard tbody').waitFor()
