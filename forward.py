@@ -97,19 +97,23 @@ def score(frozen, games, days):
     expected = [row for row in frozen["schedule"] if row[0] < end(days)]
     if [row for row in schedule(games) if row[0] < end(days)] != expected:
         raise ValueError("Schedule differs from freeze, including the prior rest day")
+    window = [g for g in games if START.isoformat() <= g["date"] < end(days)]
+    return dict(days=days, freezeHash=FROZEN_SHA256,
+                **metrics(frozen["windows"][str(days)]["teams"], window))
+
+
+def metrics(estimates, games):
+    """Score the supplied closed window without refitting either forecast."""
     actual = Counter()
     for g in games:
-        if not START.isoformat() <= g["date"] < end(days):
-            continue
         if g["h"] is None or g["a"] is None:
             raise ValueError("Incomplete final boxes")
         actual[g["home"]] += sum(contributions(g["h"], g["a"]).values())
         actual[g["away"]] += sum(contributions(g["a"], g["h"]).values())
 
-    teams = {team: dict(row, actual=actual[team])
-             for team, row in frozen["windows"][str(days)]["teams"].items()}
+    teams = {team: dict(row, actual=actual[team]) for team, row in estimates.items()}
     errors = [r["estimate"] - r["actual"] for r in teams.values()]
-    return dict(days=days, freezeHash=FROZEN_SHA256, teams=teams,
+    return dict(teams=teams,
                 rmse=sqrt(mean(e * e for e in errors)), mae=mean(map(abs, errors)),
                 bias=mean(errors), coverage=mean(r["low"] <= r["actual"] <= r["high"]
                                                  for r in teams.values()))

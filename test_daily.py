@@ -139,3 +139,34 @@ class DailyTest(unittest.TestCase):
         args=settings["ProgramArguments"]
         self.assertEqual(Path(args[args.index("--records")+1]).parent,root/"private")
         self.assertEqual(settings["StartCalendarInterval"],[{"Hour":10,"Minute":15},{"Hour":11,"Minute":15}])
+
+
+class DailyOutcomeTest(unittest.TestCase):
+    def setUp(self):
+        import ingest
+        from test_forecast import game
+        self.slate = [game("2027-04-04"), game("2027-04-11", None, None)]
+        self.observed = [game("2027-04-04"), game("2027-04-11")]
+        self.issued = dict(start="2027-04-05", through="2027-04-04",
+                           lastRegularGame="2027-04-11", teams=[
+            {"code":code,"7":dict(estimate=0, low=-74, high=74, games=int(code in {"BOS","DEN"}))}
+            for code in sorted(ingest.TEAMS)])
+
+    def test_score_only_after_final_day_and_count_active_teams(self):
+        from daily import score_window
+        with self.assertRaises(ValueError):
+            score_window(self.issued, self.slate, self.observed, 7, date(2027,4,11))
+        result = score_window(self.issued, self.slate, self.observed, 7, date(2027,4,12))
+        self.assertEqual(result["teams"]["BOS"]["actual"], 72)
+        self.assertEqual(result["teams"]["DEN"]["actual"], -75)
+        self.assertEqual(result["activeTeams"], 2)
+        self.assertEqual(result["activeCoverage"], .5)
+        self.assertAlmostEqual(result["flatRmse"], result["rmse"])
+
+    def test_swapped_venue_changed_rest_or_incomplete_final_cannot_be_scored(self):
+        from daily import score_window
+        prior, last = self.observed
+        for changed in [[last], [prior, dict(last, home="DEN",away="BOS")],
+                        [prior, dict(last, neutral=True)], [prior, dict(last, h=None)]]:
+            with self.assertRaises(ValueError):
+                score_window(self.issued, self.slate, changed, 7, date(2027,4,12))

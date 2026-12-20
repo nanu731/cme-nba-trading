@@ -6,11 +6,14 @@ import json
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from statistics import mean
+from math import sqrt
 from urllib.request import urlopen
 
 import numpy as np
 
 import ingest
+import forward
 from forecast import project
 from study import bounds, profiles
 
@@ -132,6 +135,35 @@ def plan(games, now):
                 start=day, through=(start-timedelta(days=1)).isoformat(), model="Paired",
                 lastRegularGame=last, seasonGames=sum(g["h"] is not None for g in season),
                 teams=list(teams.values()))
+
+
+def score_window(issued, original, observed, days, today):
+    start = date.fromisoformat(issued["start"])
+    end = start + timedelta(days=days)
+    if (days not in forward.DAYS or today < end
+            or end > date.fromisoformat(issued["lastRegularGame"]) + timedelta(days=1)):
+        raise ValueError("Require a complete, closed regular-season window")
+
+    def slate(games):
+        return sorted((g["date"], g["home"], g["away"], g["neutral"]) for g in games
+                      if issued["through"] <= g["date"] < end.isoformat())
+
+    if issued["through"] != (start-timedelta(days=1)).isoformat() or slate(original) != slate(observed):
+        raise ValueError("Changed schedule including prior rest day")
+    games = [g for g in observed if issued["start"] <= g["date"] < end.isoformat()]
+    counts = Counter(g[side] for g in games for side in ("home", "away"))
+    estimates = {t["code"]: {k:t[str(days)][k] for k in ("estimate","low","high","games")}
+                 for t in issued["teams"]}
+    if (set(estimates) != ingest.TEAMS or len(issued["teams"]) != len(ingest.TEAMS)
+            or any(row["games"] != counts[code] for code,row in estimates.items())):
+        raise ValueError("Forecast team or game counts differ")
+    result = forward.metrics(estimates, games)
+    rows = result["teams"].values()
+    active = [r for r in rows if r["games"]]
+    return dict(start=issued["start"], days=days, endExclusive=end.isoformat(), **result,
+                flatRmse=sqrt(mean(r["actual"]**2 for r in rows)), activeTeams=len(active),
+                activeCoverage=mean(r["low"] <= r["actual"] <= r["high"] for r in active)
+                if active else None)
 
 
 def download(url, path):
