@@ -12,6 +12,8 @@ class WindowComparisonTests(unittest.TestCase):
                 (7, 24, 14, 6, 155.99, 188.68), (28, 6, 5, 0, 382.59, 387.28)):
             row = study[days]
             self.assertEqual((row["picks"], row["sameDirection"]), (picks, picks))
+            self.assertEqual(row["allRows"], picks * 30)
+            self.assertAlmostEqual(row["errorCorrelation"], {7: 0.99751816, 28: 0.99512114}[days], places=7)
             self.assertEqual(row["teams"]["WAS"], washington)
             self.assertEqual((row["signMisses"], row["flips"]), (misses, 0))
             self.assertAlmostEqual(row["pairedMae"], mae, places=2)

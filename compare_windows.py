@@ -93,9 +93,12 @@ def selection_study():
     """Post-hoc test of the largest absolute Paired–Adjusted gap at each test start."""
     games, groups = _frozen_inputs()
     picks = defaultdict(list)
+    errors = defaultdict(list)
     for (split, days, start), rows in groups.items():
         if split != "test":
             continue
+        for r in rows:
+            errors[days].append([float(r[m]) - int(r["actual"]) for m in ("Paired", "Adjusted")])
         row = max(rows, key=lambda r: abs(float(r["Paired"]) - float(r["Adjusted"])))
         team = row["team"]
         paired, adjusted = float(row["Paired"]), float(row["Adjusted"])
@@ -115,6 +118,7 @@ def selection_study():
     for days, rows in picks.items():
         reports.append(dict(
             days=days, picks=len(rows), teams=dict(Counter(r["team"] for r in rows).most_common()),
+            allRows=len(errors[days]), errorCorrelation=float(np.corrcoef(errors[days], rowvar=False)[0, 1]),
             sameDirection=sum(r["agree"] for r in rows), signMisses=sum(r["miss"] for r in rows),
             pairedMoreExtreme=sum(r["moreExtreme"] for r in rows), flips=sum(r["flip"] for r in rows),
             pairedWins=sum(r["pairedError"] < r["adjustedError"] for r in rows),
