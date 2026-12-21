@@ -25,7 +25,24 @@
       <h1>Can Courtline project a profit?</h1>
       <p><strong>No defensible profit estimate exists yet.</strong> Courtline has a basketball forecast. It lacks the executable futures prices and official outcomes needed to determine whether the forecast could earn money. Positive, zero and negative returns are all consistent with the evidence. I recommend keeping the strategy in observation at $0.</p>
       <p>The most damaging finding is how little room there is between the fitted winner and a simple average. Removing Memphis reverses Rotation’s weekly advantage over equal thirds. Some historical opponents were knowable only after the forecast date. No tested trade connects those basketball results to a realizable dollar gain.</p>
-      <p class="sub"><a href="#retest">New tests</a> · <a href="#evidence">Forecasts</a> · <a href="#fragility">Failure tests</a> · <a href="#cost">Trading costs</a> · <a href="#controls">Decision rule</a> · <a href="#simple">Plain English</a> · <a href="/#forward">Forward results</a></p>
+      <p class="sub"><a href="#stress">Portfolio tests</a> · <a href="#retest">New tests</a> · <a href="#evidence">Forecasts</a> · <a href="#fragility">Failure tests</a> · <a href="#cost">Trading costs</a> · <a href="#controls">Decision rule</a> · <a href="#simple">Plain English</a> · <a href="/#forward">Forward results</a></p>
+
+      <h2 id="stress">What could go wrong before the final whistle?</h2>
+      <p><strong>Synthetic exercise · December 21, 2026.</strong> We asked for five Micro contracts. Assuming other buyers take ten contracts a second, a small delay wipes out the prices that cleared our cost threshold.</p>
+      <div class="stressBars" aria-label="Contracts filled out of five">
+        <label>0 ms <progress value="3" max="5"></progress> 3 of 5</label>
+        <label>100 ms <progress value="2" max="5"></progress> 2 of 5</label>
+        <label>300 ms <progress value="0" max="5"></progress> 0 of 5</label>
+      </div>
+      <p>With three fills, a $200 test balance fell to $197.80. When the margin requirement rose to $70 each, the account was $12.20 short. The simulator blocked new entries. A separate shock showed a $59.20 drop before an eventual $0.80 gain. A profitable finish can hide an unaffordable afternoon.</p>
+      <p>Two trades can depend on one game. With $20 of shared risk allowed and $5 reserved per contract, three fills on the first order left room for just one on the second. These are invented conditions. Forced sales and actual queue behavior remain unknown.</p>
+      <p><a href="/#scanner">Chart your own paper values in Scanner →</a></p>
+      <h3>Do mistakes move together?</h3>
+      <p>We averaged forecast minus actual points equally across 30 teams. The 95th percentile of that average was 7.03 points weekly and 15.61 over four weeks. Mixing dates independently across teams raised those values to 49.02 and 104.88. Opposing teams can offset each other. A concentrated or short portfolio may behave very differently.</p>
+      <p>Only 24 weekly blocks and six four-week blocks were available. The shuffled comparison uses 10,000 draws. These are basketball errors, and the long-window tail is particularly uncertain.</p>
+      <h3>Did longer trips matter?</h3>
+      <p>When scheduled host airports were at least 1,500 km apart, average absolute error per game was 84.26 points for the weekly forecast and 85.22 for four weeks. With the same airport it was 81.54 and 82.84. The schedule cannot tell us where players actually slept. We kept the model unchanged.</p>
+      <p><a href="https://github.com/nanu731/cme-nba-trading/blob/main/docs/STUDY.md">Distance and clock comparisons</a> · <a href="https://github.com/nanu731/cme-nba-trading/blob/main/docs/REPLAY.md">Simulator assumptions</a></p>
 
       <h2 id="retest">What changed after the audit?</h2>
       <p><strong>Keep the trading budget at $0.</strong> Matching the dates helped. Choosing one player model over the others still looks fragile. We kept Paired on Daily and Scanner and froze the two historical winners for observation. No live orders, assumed fills or estimates of profit enter these scores.</p>

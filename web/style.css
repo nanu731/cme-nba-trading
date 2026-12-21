@@ -601,3 +601,10 @@ button,a {touch-action:manipulation}
 #ladder th {overflow-wrap:anywhere;white-space:normal}
 #ladder tr>:is(th,td) {padding-inline:3px;text-align:center}
 #ladder meter {display:block;width:100%}
+
+#portfolio textarea {display:block;width:100%;max-width:28rem;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+#curves {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+#curves figure {margin:0;font-size:.88rem}
+#curves svg {display:block;width:100%;background:#f7f8fa;border-radius:10px;margin-top:8px}
+.stressBars label {display:grid;grid-template-columns:64px 1fr 55px;gap:8px;align-items:center;margin-block:12px;font-variant-numeric:tabular-nums}
+.stressBars progress {width:100%;accent-color:var(--blue)}

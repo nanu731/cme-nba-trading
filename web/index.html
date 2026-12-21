@@ -159,6 +159,16 @@
             <p class="note" id="scanDates"></p>
             <p class="note" id="scanRisk" hidden>Check the scoring rules. A filing mentions a change on Dec 31, 2026. We haven’t confirmed how it affects these estimates.</p>
           </div>
+          <details class="paper scanSetup readiness" id="portfolio">
+            <summary>Paper portfolio · equity and drawdown</summary>
+            <p class="note">Enter paper account values in dollars, oldest first. Include open gains, losses and fees. Leave out deposits and withdrawals. This chart stays in this tab and never enters the trading journal.</p>
+            <label>Paper equity, one value per line
+              <textarea id="equity" rows="4" maxlength="9000" autocomplete="off" spellcheck="false"></textarea>
+            </label>
+            <p id="equityReadout" role="status">No paper values entered.</p>
+            <div id="curves"></div>
+            <p class="note">The blue line shows account value. The red line shows how far it fell below its best value so far. Each step is one observation. <a href="/audit#stress">See the synthetic stress tests →</a></p>
+          </details>
           <details class="paper scanSetup" id="watchDesk">
             <summary>My watchlist &amp; market depth</summary>
             <p class="note">Pick teams to revisit in this tab. Choose a pinned team to jump to its quote. Reloading clears the list.</p>

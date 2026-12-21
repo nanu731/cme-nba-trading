@@ -1221,3 +1221,29 @@ async function load(){
   }
 }
 load()
+
+function plotPortfolio(){
+  const chart=$('#curves'), summary=$('#equityReadout')
+  chart.replaceChildren()
+  const input=$('#equity').value.trim()
+  if(!input){summary.textContent='No paper values entered.';return}
+  const rows=input.split('\n').map(v=>v.trim())
+  if(rows.length<2 || rows.some(v=>! /^-?\d{1,10}(\.\d{1,2})?$/.test(v))){
+    summary.textContent='Enter at least two dollar amounts, one per line, without currency symbols.'
+    return
+  }
+  const equity=rows.map(v=>Math.round(Number(v)*100))
+  let peak=equity[0]
+  const dips=equity.map(v=>v-(peak=Math.max(peak,v)))
+  const money=cents=>(cents/100).toLocaleString('en-US',{style:'currency',currency:'USD'})
+  summary.textContent='Paper change '+money(equity.at(-1)-equity[0])+' · Largest drop '+money(-Math.min(...dips))
+  for(const [series,title,color] of [[equity,'Account value','#2457bc'],[dips,'Below peak','#af3643']]){
+    const min=Math.min(...series), max=Math.max(...series)
+    const points=series.map((v,i)=>[4+392*i/(series.length-1),max===min?40:74-68*(v-min)/(max-min)])
+    const panel=document.createElement('figure')
+    panel.innerHTML='<figcaption>'+title+' · '+money(min)+' to '+money(max)+'</figcaption>'+
+      '<svg aria-hidden="true" viewBox="0 0 400 80"><polyline fill="none" stroke="'+color+'" stroke-width="2" points="'+points.join(' ')+'"/></svg>'
+    chart.append(panel)
+  }
+}
+$('#equity').addEventListener('input',plotPortfolio)
