@@ -18,6 +18,9 @@ PLAYERS = ("NoMoves", "Depth", "Rotation")
 COMBOS = tuple(m + kind for m in PLAYERS for kind in ("Half", "Splice"))
 KEY = ("game_id", "start", "days", "team")
 TODAY = ("RotationToday", "NoMovesToday", "DepthToday", "PairedToday")
+# All November selection windows finish before December evaluation begins.
+WEEKLY_SPLITS = (("november", "2026-11-08", "2026-11-24"),
+                 ("december", "2026-12-01", "2026-12-13"))
 
 
 def checked(raw, digest):
@@ -51,8 +54,12 @@ def opening_games(source, controls):
     return output.getvalue().encode()
 
 
+def market_opening(row, today):
+    return row["Market"] - row["Paired"] + today["PairedToday"]
+
+
 def combine(row, today):
-    market_game = row["Market"] - row["Paired"] + today["PairedToday"]
+    market_game = market_opening(row, today)
     predictions = {}
     for player in PLAYERS:
         predictions[player + "Half"] = (row[player] + row["Market"]) / 2
@@ -78,8 +85,10 @@ def matched(source, lines):
         if key(r) not in inputs:
             raise ValueError("Missing opening game")
         forecasts = {m: float(r[m]) for m in models}
-        forecasts.update(combine(forecasts, inputs.pop(key(r))))
-        rows.append(dict(start=r["start"], days=r["days"], actual=int(r["actual"]), forecasts=forecasts))
+        today = inputs.pop(key(r))
+        forecasts.update(combine(forecasts, today))
+        rows.append(dict(game_id=r["game_id"], start=r["start"], days=r["days"], team=r["team"],
+                         opp=r["opp"], today=today, actual=int(r["actual"]), forecasts=forecasts))
     if inputs:
         raise ValueError("Extra opening game")
     return rows
@@ -99,6 +108,20 @@ def score(rows, eligible):
                 models=models, bestCombo=min(COMBOS, key=rmse), bestOverall=min(models, key=rmse))
 
 
+def week_omissions(sample, eligible):
+    # Consecutive starts reuse many outcomes. Remove a full week of start
+    # dates at a time and slide the omitted interval by one calendar day.
+    first = date.fromisoformat(min(r["start"] for r in sample))
+    last = date.fromisoformat(max(r["start"] for r in sample))
+    calendar_days = (last - first).days + 1
+    for offset in range(calendar_days - 7 + 1):
+        left = (first + timedelta(days=offset)).isoformat()
+        right = (first + timedelta(days=offset+7)).isoformat()
+        subset = [r for r in sample if not left <= r["start"] < right]
+        count = sum(not left <= r["start"] < right for r in eligible)//2
+        yield score(subset, count)
+
+
 def evaluate():
     source = archive()
     rows = matched(source, checked(INPUTS.read_bytes(), INPUT_SHA))
@@ -113,24 +136,12 @@ def evaluate():
             count = sum(r["start"] != omitted for r in eligible)//2
             wins[score(subset, count)["bestCombo"]] += 1
         report["leaveOneOut"] = wins
-        # Consecutive starts reuse many outcomes. Remove a full week of start
-        # dates at a time and slide the omitted interval by one calendar day.
-        first = date.fromisoformat(min(r["start"] for r in sample))
-        last = date.fromisoformat(max(r["start"] for r in sample))
         weekly = dict.fromkeys(COMBOS, 0)
-        calendar_days = (last - first).days + 1
-        for offset in range(calendar_days - 7 + 1):
-            left = (first + timedelta(days=offset)).isoformat()
-            right = (first + timedelta(days=offset+7)).isoformat()
-            subset = [r for r in sample if not left <= r["start"] < right]
-            count = sum(not left <= r["start"] < right for r in eligible)//2
-            winner = score(subset, count)["bestCombo"]
-            weekly[winner] += 1
+        for omitted in week_omissions(sample, eligible):
+            weekly[omitted["bestCombo"]] += 1
         report["leaveWeekOut"] = weekly
         if days == "7":
-            # All November selection windows finish before December evaluation begins.
-            for label, first, last in (("november", "2026-11-08", "2026-11-24"),
-                                       ("december", "2026-12-01", "2026-12-13")):
+            for label, first, last in WEEKLY_SPLITS:
                 subset = [r for r in sample if first <= r["start"] <= last]
                 count = sum(first <= r["start"] <= last for r in eligible)//2
                 report[label] = score(subset, count)
