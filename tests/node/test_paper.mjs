@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -49,6 +49,21 @@ function setup() {
   put('basis', [basis])
   return { put, read, run: (d = day, at = now) => paper(dir, d, at) }
 }
+
+test('only private journals are allowed inside the checkout, including through symlinks', async () => {
+  // Run a copy so a broken guard cannot write a journal to the actual checkout.
+  const root = mkdtempSync(join(tmpdir(), 'courtline-checkout-'))
+  for (const dir of ['scripts', 'web', 'private', 'private-copy']) mkdirSync(join(root, dir))
+  for (const file of ['scripts/paper.mjs', 'scripts/replay.mjs', 'web/pricing.mjs']) {
+    copyFileSync(join(import.meta.dirname, '../..', file), join(root, file))
+  }
+  const { paper } = await import(join(root, 'scripts/paper.mjs'))
+  symlinkSync(join(root, 'web'), join(root, 'private/link'), 'dir')
+  for (const dir of ['.', 'web', 'scripts', 'private-copy', 'private/link']) {
+    assert.throws(() => paper(join(root, dir), day, now), /private journal directory/, dir)
+  }
+  assert.equal(paper(join(root, 'private'), day, now).skipped, 30)
+})
 
 test('no entitlement records exactly 30 explicit gaps and freezes them across retries', () => {
   const { run, read, put } = setup()

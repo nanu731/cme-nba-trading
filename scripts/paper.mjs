@@ -2,7 +2,7 @@
 import {
   appendFileSync, closeSync, openSync, readFileSync, realpathSync, unlinkSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { conflictingFinals, decisionsFor, definitions, replay, teams, time } from './replay.mjs'
 
 const dayMs = 86400000
@@ -202,8 +202,8 @@ function journal(dir, day, clock) {
 
 export function paper(dataDir, day, now) {
   const dir = realpathSync(dataDir)
-  const root = realpathSync(import.meta.dirname)
-  if ((dir + '/').startsWith(root + '/') && !(dir + '/').startsWith(root + '/private/')) {
+  const root = realpathSync(join(import.meta.dirname, '..'))
+  if ((dir + sep).startsWith(root + sep) && !(dir + sep).startsWith(join(root, 'private') + sep)) {
     throw new Error('Use a private journal directory')
   }
   const lock = join(dir, 'paper.lock')
