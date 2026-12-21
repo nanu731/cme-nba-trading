@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {add} from '../../worker/cloud_data.mjs'
 import {nextEvent,nextRun} from '../../worker/cloud_job.mjs'
 import {marketReport,captureMarket,lead} from '../../worker/cloud_market_trial.mjs'
 
@@ -104,6 +106,8 @@ test('all combinations require a matching morning seal for both teams and score 
       const w=db.read('public/trial.json').market.windows[n]
       assert.equal(w.pending,2)
       assert.deepEqual(w.blends,{scored:0,results:null})
+      assert.deepEqual(w.optimized,{alias:n===7?'RotationSplice':'NoMovesSplice',first:'2026-12-21',
+        selected:scenario==='valid',scored:0,blocks:0,results:null})
       if(scenario!=='valid'){
         for(const team of ['BOS','ATL']){
           assert(!w.teams[team].blends)
@@ -130,6 +134,12 @@ test('all combinations require a matching morning seal for both teams and score 
       assert.equal(done.blends.scored,2)
       assert.equal(done.matched,2)
       assert.equal(Object.keys(done.blends.results).length,15)
+      assert.equal(done.optimized.blocks,1)
+      assert.equal(done.optimized.scored,2)
+      assert.deepEqual(Object.keys(done.optimized.results).sort(),
+        ['DepthSplice','EqualSplice','NoMovesSplice','RotationSplice'])
+      for(const [label,result] of Object.entries(done.optimized.results))
+        assert.deepEqual(result,done.blends.results[label])
       assert(Math.abs(done.blends.results.RotationSplice.mae-40)<1e-8)
       for(const name of ['Matchup','Fixed','EqualSplice']){
         const x=b[name],y=w.teams.ATL.blends[name]
@@ -165,6 +175,89 @@ test('old totals and incomplete pairs cannot dilute the matched scores',async()=
     const done=marketReport(db,null,endExclusive).windows[7]
     assert.equal(done.scored,2)
     assert.deepEqual(done.blends,{scored:0,results:null})
+    assert.equal(done.optimized.blocks,0)
+    assert.equal(done.optimized.results,null)
     assert.deepEqual(db.read('marketState/7').blendTotals,state.blendTotals)
+  }
+})
+
+test('the frozen optima reproduce the existing splice forecasts and historical errors',()=>{
+  const report=marketReport(setup(),null,start)
+  const study=JSON.parse(readFileSync('web/optimized.json'))
+  const reference=JSON.parse(readFileSync('web/matchup.json'))
+  for(const n of [7,28]){
+    const {alias}=report.windows[n].optimized
+    const {fit}=study[n]
+    assert.equal(alias,fit.alias)
+    assert.deepEqual(fit.weights,{Rotation:n===7?1:0,Depth:0,NoMoves:n===28?1:0})
+    assert.deepEqual({rmse:fit.rmse,mae:fit.mae},reference[n].models[alias])
+  }
+})
+
+test('an existing issue cannot acquire a selection on a morning retry',async()=>{
+  const db=setup(),issuedUtc=start+'T15:16:00Z'
+  const base={games:2,Paired:20,Rotation:22,Persistence:21}
+  const role={Depth:25,NoMoves:30,DepthToday:2,NoMovesToday:5,RotationToday:1}
+  db.put('trial/'+start+'/7',{issuedUtc,teams:{BOS:base,ATL:base}})
+  db.put('depth/'+start,{issuedUtc,windows:{7:{BOS:role,ATL:role}}})
+  await captureMarket(db,target,()=>target,()=>[pair])
+  const state=db.read('marketState/7')
+  delete state.optimized
+  db.put('marketState/7',state)
+  const window=marketReport(db,db.read('issue/'+start),start).windows[7]
+  assert.equal(window.optimized.selected,false)
+  assert.equal(window.pending,2)
+  assert.equal(Object.keys(window.teams.BOS.blends).length,15)
+})
+
+test('optimized dates are chosen at capture even if the earlier result is missing',async()=>{
+  for(const n of [7,28]){
+    const db=setup(),first='2026-12-21',next=add(first,n),end=add(next,n)
+    async function capture(day){
+      const issue=db.read('issue/'+start)
+      issue.start=day
+      issue.issuedUtc=day+'T15:05Z'
+      const morning={issuedUtc:day+'T15:16Z',teams:{}}
+      const role={Depth:25,NoMoves:30,DepthToday:2,NoMovesToday:5,RotationToday:1}
+      for(const t of issue.teams){
+        const row=t[n]
+        row.fixtures[0].date=day
+        morning.teams[t.code]={games:row.games,Paired:row.estimate,Rotation:22,Persistence:21}
+      }
+      const at=Date.parse(day+'T16:15Z'),g={...game,tip:at+lead}
+      db.put('issue/'+day,issue)
+      db.put('trial/'+day+'/'+n,morning)
+      db.put('depth/'+day,{issuedUtc:morning.issuedUtc,windows:{[n]:{BOS:role,ATL:role}}})
+      db.put('capture/'+day,{slate:[g]})
+      db.put('public/trial.json',{start:day})
+      await captureMarket(db,at,()=>at,()=>[{...pair,...g,issuedUtc:day+'T16:00Z'}])
+      const window=db.read('public/trial.json').market.windows[n]
+      assert.deepEqual(marketReport(db,issue,day).windows[n].optimized,window.optimized)
+      return window.optimized.selected
+    }
+    function finish(day,actual){
+      const rows=db.read('market/'+day+'/'+n),teams={}
+      for(const [code,r] of Object.entries(rows))teams[code]={games:r.games,estimate:r.Paired,actual}
+      db.put('score/'+day+'/'+n,{start:day,days:n,endExclusive:add(day,n),
+        played:db.read('capture/'+day).slate,teams})
+    }
+    const overlap=add(next,-1)
+    assert.equal(await capture(add(first,-1)),false)
+    assert.equal(await capture(first),true)
+    assert.equal(await capture(overlap),false)
+    assert.equal(await capture(next),true)
+    finish(overlap,1000)
+    finish(next,0)
+    const read=()=>marketReport(db,null,end).windows[n]
+    assert.equal(read().optimized.blocks,1)
+    assert.equal(read().optimized.scored,2)
+    finish(first,0)
+    const done=read()
+    assert.equal(done.optimized.blocks,2)
+    assert.equal(done.optimized.scored,4)
+    assert.equal(done.blends.scored,6)
+    assert(done.optimized.results.RotationSplice.rmse<100)
+    assert(done.blends.results.RotationSplice.rmse>500)
+    assert.deepEqual(read(),done)
   }
 })

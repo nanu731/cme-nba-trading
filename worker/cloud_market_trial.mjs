@@ -7,6 +7,10 @@ const models=['Paired','Market','DARKO','Mix']
 const players=['Rotation','Depth','NoMoves']
 const labels=['Paired','Market','Persistence',...players,
   ...players.flatMap(k=>[k+'Half',k+'Splice']),'Matchup','Fixed','EqualSplice']
+// Both frozen optima are existing forecasts. Keep the 15-way comparison intact.
+const aliases={7:'RotationSplice',28:'NoMovesSplice'}
+const first='2026-12-21'
+const splices=['RotationSplice','DepthSplice','NoMovesSplice','EqualSplice']
 const complete=row=>labels.every(k=>Number.isFinite(row.blends?.[k]))
 const key=(date,n)=>'market/'+date+'/'+n
 const entries=(keys,f)=>Object.fromEntries(keys.map(k=>[k,f(k)]))
@@ -112,7 +116,8 @@ function score(db,state,day,n,canBlend){
     return other && other.Paired===r.Paired && other.games===r.games &&
       Number.isFinite(other.Rotation) && Number.isFinite(other.Persistence) && Date.parse(morning.issuedUtc)<=Date.parse(r.at)
   }
-  const teams={}
+  const teams={},sample=state.optimized
+  const selected=sample.starts.includes(day),before=sample.scored
   for(const [code,r] of Object.entries(issued)){
     const row={...r,actual:outcome.teams[code].actual}
     teams[code]=row
@@ -127,11 +132,17 @@ function score(db,state,day,n,canBlend){
       const opp=issued[r.opp]
       if(canBlend && opp?.opp===code && opp.id===r.id && opp.tip===r.tip && matches(r.opp) &&
           complete(r) && complete(opp) && sameWeights(r.weights,opp.weights)){
-        addErrors(state.blendTotals,{...r.blends,actual:row.actual},labels)
+        const forecast={...r.blends,actual:row.actual}
+        addErrors(state.blendTotals,forecast,labels)
         state.blendCount++
+        if(selected){
+          addErrors(sample.totals,forecast,splices)
+          sample.scored++
+        }
       }
     }
   }
+  if(sample.scored>before)sample.blocks++
   const result={start:day,teams}
   db.once('marketScore/'+day+'/'+n,result)
   if(!state.latest||day>state.latest.start)state.latest=result
@@ -139,7 +150,7 @@ function score(db,state,day,n,canBlend){
 }
 
 // Called inside the existing transaction after Paired scoring and on each capture.
-export function marketReport(db,issue,start,slate=[]){
+export function marketReport(db,issue,start,slate=[],newStarts=[]){
   const checked=slate.filter(g=>db.has('marketCheck/'+g.tip)).length
   const windows={}
   for(const n of [7,28]){
@@ -150,6 +161,12 @@ export function marketReport(db,issue,start,slate=[]){
     const canBlend=compatible(state)
     const due=issue?.start===start && add(start,n)<=add(issue.lastRegularGame,1)?add(start,n):null
     const teams=db.read(key(start,n))??{}
+    const sample=state.optimized??={alias:aliases[n],first,next:first,starts:[],scored:0,blocks:0,totals:{}}
+    // Reserve the entire horizon on issue, including when a result later stays blocked.
+    if(canBlend && due && start>=sample.next && newStarts.includes(n)){
+      sample.starts.push(start)
+      sample.next=due
+    }
     if(Object.keys(teams).length&&!state.queue.includes(start))state.queue.push(start)
     let blocked=0,pending=0
     state.queue=state.queue.filter(day=>{
@@ -164,6 +181,8 @@ export function marketReport(db,issue,start,slate=[]){
     const scored=canBlend?state.blendCount:0
     windows[n]={teams,due,pending,blocked,scored:state.scored,matched:state.matched,
       blends:{scored,results:metrics(state.blendTotals,scored)},
+      optimized:{alias:sample.alias,first:sample.first,selected:sample.starts.includes(start),
+        scored:sample.scored,blocks:sample.blocks,results:metrics(sample.totals,sample.scored)},
       results:metrics(state.total,state.scored),common:metrics(state.common,state.matched),latest:state.latest??null}
   }
   return {scheduled:slate.length,checked,windows}
@@ -185,18 +204,20 @@ export async function captureMarket(db,target,clock=Date.now,load=quotes){
   if(summary?.start!==start || db.has(id))return
   db.atomic(()=>{
     db.once(id,{at,pairs})
-    const roles=db.read('depth/'+start)
+    const roles=db.read('depth/'+start),newStarts=[]
     for(const n of [7,28]){
       if(add(start,n)>add(issue.lastRegularGame,1))continue
       const k=key(start,n),rows=db.read(k)??{}
+      const hadBlends=Object.values(rows).some(complete)
       const morning=db.read('trial/'+start+'/'+n)
       for(const pair of pairs){
         if(rows[pair.home]||rows[pair.away])continue
         Object.assign(rows,revision(issue,n,pair,at,morning,roles))
       }
+      if(!hadBlends && Object.values(rows).some(complete))newStarts.push(n)
       if(Object.keys(rows).length)db.put(k,rows)
     }
-    summary.market=marketReport(db,issue,start,slate)
+    summary.market=marketReport(db,issue,start,slate,newStarts)
     db.put('public/trial.json',summary)
   })
 }
