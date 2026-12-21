@@ -1,5 +1,5 @@
 import { names } from './logos.mjs'
-import { project, scan } from './scanner.mjs'
+import { concentration, feeWarning, project, scan, staleEntries } from './scanner.mjs'
 import { ranges } from './ranges.mjs'
 
 const $ = id => document.getElementById(id)
@@ -31,7 +31,7 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
   const start=day(issue.start)
   const end=Math.min(start+28,day(issue.lastRegularGame))
   const books=new Map(), chosenDates=new Map()
-  let book, rows=[], projection=[], selected
+  let book, rows=[], projection=[], selected, ageTimer
   const size=()=>product.value==='standard'?'standard':'micro'
   const validDay=()=>eastern.format(new Date())===issue.start && Date.parse(issue.issuedUtc)<=Date.now()
   const field=(code,key)=>$(key+'-'+code)
@@ -65,6 +65,7 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
   }
 
   function switchBook(){
+    clearTimeout(ageTimer)
     chosenDates.set(period.value+product.value,date.value)
     $('scanRisk').hidden=date.value<'2026-12-31'
     $('scanBooks').hidden=!date.value
@@ -106,10 +107,12 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
     count.textContent=problem || (ranked.length+' of 30 ranked · '+
       (ranked.length?positives.length+' above zero'+(order.value==='best'?' on either side':' on the '+order.value+' side'):'Enter a bid and ask to start.')+
       (invalid.length?' · '+invalid.length+' to fix':''))
-    const times=ranked.flatMap(r=>Object.values(book.quotes[r.code].times)).sort((a,b)=>a-b)
-    $('scanAge').textContent=label(day(date.value),true)+' · '+product.selectedOptions[0].text+' · '+
-      (times.length?'Entered '+stamp(times[0])+(stamp(times[0])!==stamp(times.at(-1))?' – '+stamp(times.at(-1)):'')+
-      ' ET. These are typing times. Prices may already have changed.':'Estimates use games scheduled before the fixing. Select a team to see them.')
+    const example=problem?null:feeWarning(settings)
+    if(example) count.textContent+=' · Fees below the '+usd(example)+' exchange-only example for entry plus delivery. Check applicable fees.'
+    const risk=concentration(ranked)
+    if(risk.games) count.textContent+=' · '+risk.linked+' of '+risk.positive+' positive teams across both sides face each other in '+
+      risk.games+(risk.games===1?' game':' games')+'. A single result can hurt both the long and the short.'
+    showAge(ranked)
     const net=(r,key)=>r.rank?'<strong class="'+sign(r[key])+'">'+usd(r[key])+'</strong>':'—'
     results.innerHTML=rows.map(r=>{
       const status=r.error || ''
@@ -123,6 +126,19 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
         '<td>'+net(r,'long')+'</td><td>'+net(r,'short')+'</td><td>'+side+'</td></tr>'
     }).join('')
     if(selected) showDetail()
+  }
+
+  function showAge(ranked){
+    clearTimeout(ageTimer)
+    const times=ranked.flatMap(r=>Object.values(book.quotes[r.code].times)).sort((a,b)=>a-b)
+    const now=Date.now(), stale=staleEntries(ranked,book.quotes,now)
+    $('scanAge').textContent=label(day(date.value),true)+' · '+product.selectedOptions[0].text+' · '+
+      (times.length?'Entered '+stamp(times[0])+(stamp(times[0])!==stamp(times.at(-1))?' – '+stamp(times.at(-1)):'')+
+      ' ET. These are typing times. Prices may already have changed.':'Estimates use games scheduled before the fixing. Select a team to see them.')+
+      (stale?' Recheck '+stale+(stale===1?' team':' teams')+' with a bid or ask typed over 5 seconds ago.':'')
+    // Update the warning without replacing the focused ranking button.
+    const next=times.find(time=>now-time<=5000)
+    if(next) ageTimer=setTimeout(()=>showAge(ranked),5001-(now-next))
   }
 
   function hurdles(r){
@@ -180,6 +196,8 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
     const opponents=games=>games.map(f=>names[f.opp]+' ('+label(day(f.date))+')').join(', ')
     const math=r.rank?'<p>Bid '+number(Number(q.bid))+' · Ask '+number(Number(q.ask))+' · Spread '+number(q.ask-q.bid)+' pts. '+
       'Each point is worth '+usd(multiplier)+'. Fees and slippage total '+usd(netCost)+'.</p>'+
+      (edge?'<p>For the '+r.side+', doubling fees and slippage leaves '+usd(r.doubleCosts)+
+        '. Separately, a one-point worse entry at the original costs leaves '+usd(r.worsePrice)+'.</p>':'')+
       '<p>Long breaks even at a final score of '+number(Number(q.ask)+netCost/multiplier,6)+'. Short breaks even at '+
       number(Number(q.bid)-netCost/multiplier,6)+'.</p>'+
       '<p><strong>What could change?</strong> '+test+' '+(supporting?'That’s one what-if. A worse outcome is possible.':'')+'</p>'+

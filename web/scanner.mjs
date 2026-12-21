@@ -48,11 +48,43 @@ function evaluate(row, costs, quote) {
       low:price({ ...inputs, fair:row.fair+band.low }),
       high:price({ ...inputs, fair:row.fair+band.high }),
     } : null
-    return { ...row, ...net, best, side, driver, stress, hurdles, tails }
+    // Subtract only the extra cost in price()'s ten-millionths of a dollar.
+    const { costs:charge, units } = contractCosts(inputs)
+    const after = extra => best>0 ? (Math.round(best*10_000_000)-extra)/10_000_000 : null
+    return { ...row, ...net, best, side, driver, stress, hurdles, tails,
+      doubleCosts:after(charge), worsePrice:after(units*1_000_000) }
   } catch (error) {
     if (!(error instanceof RangeError)) throw error
     return { ...row, error:error.message }
   }
+}
+
+export function concentration(rows) {
+  const positive = rows.filter(r=>r.best>0)
+  const shorts = new Set(positive.filter(r=>r.side==='short').map(r=>r.code))
+  const linked = new Set()
+  let games = 0
+  // Each fixture appears twice in the schedule. Count it from the long side only.
+  for (const r of positive) {
+    if (r.side!=='long') continue
+    for (const f of r.fixtures) {
+      if (!shorts.has(f.opp)) continue
+      linked.add(r.code)
+      linked.add(f.opp)
+      games++
+    }
+  }
+  return { positive:positive.length, linked:linked.size, games }
+}
+
+export function feeWarning({ size, fee }) {
+  // Filed nonmember example in audit.html#cost, excluding slippage.
+  const example = size==='micro' ? 0.20 : 7
+  return Number(fee)<example ? example : null
+}
+
+export function staleEntries(ranked, quotes, now) {
+  return ranked.filter(r=>Object.values(quotes[r.code].times).some(time=>now-time>5000)).length
 }
 
 export function scan(issue, close, fixing, settings, quotes, order='best') {

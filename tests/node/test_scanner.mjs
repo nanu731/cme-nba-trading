@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { project, scan } from '../../web/scanner.mjs'
+import { concentration, feeWarning, project, scan, staleEntries } from '../../web/scanner.mjs'
 import { names } from '../../web/logos.mjs'
 
 const issue = JSON.parse(readFileSync(new URL('../../web/daily.json', import.meta.url)))
@@ -153,4 +153,47 @@ test('requires explicit valid global costs and size even without quotes', () => 
     }
   }
   assert.throws(() => scan(issue, close, first, { ...zero, size: 'mini' }, {}), RangeError)
+})
+
+test('stress tests keep the better side and charge the spread only once', () => {
+  const quotes = {
+    DAL: { bid: '8042', ask: '8044' }, CHA: { bid: '6262', ask: '6264' },
+    DEN: { bid: '7380', ask: '7381' },
+  }
+  for (const [size, fee, tick] of [['micro', '.30', .1], ['standard', '30', 10]]) {
+    const rows = scan(issue, close, first, { size, fee, slip:'2' }, quotes)
+    for (const code of ['DAL','CHA']) {
+      const row = team(rows, code)
+      assert.equal(row.doubleCosts, 0)
+      assert.equal(row.worsePrice, 4*tick)
+    }
+    assert.equal(team(rows, 'DEN').side, 'pass')
+    assert.equal(team(rows, 'DEN').doubleCosts, null)
+    assert.equal(team(rows, 'DEN').worsePrice, null)
+  }
+})
+
+test('counts long and short opponents once per game across all positive teams regardless of sort', () => {
+  const quotes = { ATL:{bid:'8013',ask:'8015'}, OKC:{bid:'0',ask:'1'}, DAL:{bid:'8037',ask:'8039'} }
+  const risk = () => concentration(scan(issue,close,'2026-12-22',zero,quotes,'long'))
+  assert.deepEqual(risk(), { positive:3, linked:2, games:1 })
+  quotes.OKC = {bid:'19999',ask:'20000'}
+  assert.deepEqual(risk(), { positive:3, linked:0, games:0 })
+  quotes.OKC = {bid:'0',ask:''}
+  assert.deepEqual(risk(), { positive:2, linked:0, games:0 })
+})
+
+test('warns below the exchange-only entry plus delivery example even with high slippage', () => {
+  for (const [size, amount] of [['micro',.2], ['standard',7]]) {
+    assert.equal(feeWarning({size,fee:String(amount),slip:'0'}), null)
+    assert.equal(feeWarning({size,fee:'0',slip:'100'}), amount)
+  }
+})
+
+test('manual entries older than five seconds trigger a warning based on the oldest side', () => {
+  const quotes = { ATL:{times:{bid:new Date(0),ask:new Date(4900)}}, OKC:{times:{bid:new Date(4900),ask:new Date(5000)}} }
+  const rows = [{code:'ATL'}, {code:'OKC'}]
+  assert.equal(staleEntries(rows,quotes,5000), 0)
+  assert.equal(staleEntries(rows,quotes,5001), 1)
+  assert.equal(staleEntries(rows,quotes,10001), 2)
 })
