@@ -2,6 +2,16 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](docs/SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Market with player models
+
+Resumed from 6db3eb2. The [matched comparison](docs/DAILY.md#market-with-player-models) ranks six combinations alongside all 22 earlier forecasts. Rotation splice led at seven days and NoMoves splice led at 28. The ECC council favored keeping Paired on Daily and Scanner while running all six forward. The weekly leader changes on December starts and two of the 30 weekly omission checks. All four-week starts overlap November calibration. No evidence of trading returns.
+
+Released the Worker changes from 04784cc via Wrangler as f5980a3f and the site from a563805 via [Cloudflare Pages MCP](https://4018b765.cme-nba-trading.pages.dev/#backtest). Verified the December 21 15:05 UTC alarm, pending feed and five production files. No new plan, database, alarm, dependency or order path. The predictor remained read-only at 6d96a35.
+
+114 Python and 90 Node tests passed, plus both R audits, offline reproduction and both Chrome suites at five widths locally and in production. The Worker matched Python on 360 player outputs and the historical replay on both horizons. Scored browser states and the morning-to-pregame integration check used fixtures.
+
+Next check the first eligible pair after December 21 at 6:15 p.m. Eastern, subject to the schedule, published player boxes and saved pregame inputs. Verify two complete team rows per game and all 12 entries per row. The first possible scoring dates are December 28 and January 18. Preserve missing inputs as gaps.
+
 ## Market model
 
 Resumed from dfdf16a. The ECC council selected a separate pregame comparison and kept Paired for Daily and Scanner. [Protocol and results](docs/DAILY.md#market-forward-test) cover the November calibration, incomplete coverage and observed roster fallback. Market had the lowest full weekly error but lost the December subset and the four-week comparison. The full four-week replay includes calibration dates. No trade or return inference is supported.

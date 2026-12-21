@@ -52,6 +52,25 @@ The scale of 200 was fixed before this comparison by rounding a prior explorator
 
 Run `make verify` to check the pinned team-level archive and recompute all displayed scores offline. Rebuilding with `node scripts/market_replay.mjs --build` also needs the pinned private player, injury and December 20 captures plus private/market-11.json and private/market-12.json. The [replay](../scripts/market_replay.mjs) verifies the two original snapshot hashes before using the shared Worker parser. Later downloads change as the archive evolves.
 
+### Market with player models
+
+For each of Rotation, Depth and NoMoves we tested two simple rules. **50/50** averages the player and Market forecasts for the full horizon. **Splice** takes the player forecast, subtracts its opening game and adds Market’s estimate for that game. Later games retain the player model. Each horizon uses its own estimates. No weights were optimized on this sample.
+
+The [replay](../src/blend_study.py) uses the [opening games](../data/blend_inputs.csv) and the same 22 rows as the original Market study. The [full table](../web/blends.json) ranks all 28 by RMSE. Lower values indicate smaller errors in reconstructed index points. Each game contributes both teams.
+
+| Horizon | Games | Lowest RMSE | RMSE | MAE | Best prior RMSE |
+| --- | ---: | --- | ---: | ---: | --- |
+| 7 days | 184 of 230 | Rotation splice | 194.64 | 155.28 | Market 200.01 |
+| 28 days | 86 of 109 | NoMoves splice | 430.14 | 347.14 | NoMoves 439.87 |
+
+Rotation splice led weekly starts through November 24 by only 0.02 points over NoMoves splice. Those windows closed before December. On 52 December games, NoMoves splice led at 171.17, followed by Depth splice at 171.43 and Rotation splice at 172.53. Removing one start date at a time preserved the full-sample leaders in 30 of 30 and 13 of 13 checks. Removing seven consecutive calendar days of starts at a time preserved them in 28 of 30 and 9 of 9 checks. These checks overlap. They test how the rankings depend on the sample. All four-week starts were in the calibration month. We had seen the historical outcomes before designing the combinations.
+
+The council recommended prospective testing for all six. Paired continues to drive Daily and Scanner. In the morning, [Depth and NoMoves](../worker/cloud_depth.mjs) use the same boxes and player effects as Rotation. Depth starts a new role history when a player changes team in the boxes. NoMoves uses the observed team without that reset. The live feed uses same-day availability with a fading effect on later minutes. Historical reports and daily player-effect fits differ from these live inputs.
+
+The Worker stores the private morning estimates under `depth/<day>`. A failed depth calculation can leave that date without combined forecasts across the league. Market and the original morning trial continue independently. At the existing pregame check, require both teams to have complete, timestamp-matched morning inputs. Skip the pair if either side is missing. No later lineup preview or backfill can enter a score. On Forward, compare the six combinations and six controls only within their common sample. The live table counts team forecasts. One complete game adds two.
+
+Run `make verify` for offline reproduction. With the pinned private inputs, `python3 src/blend_study.py --replay` rebuilds the opening-game archive. `python3 src/depth_seed.py` rebuilds the private Worker seed and local reference values. The Worker package excludes those reference values. The trial reuses the existing [SQLite Durable Object](https://developers.cloudflare.com/durable-objects/platform/pricing/), alarm and data requests.
+
 ## Injury reports and starters
 
 The ECC council recommended [Sleeper](https://docs.sleeper.com/) for a private, noncommercial morning snapshot and [NBA.com](https://www.nba.com/termsofuse) for game-specific starters. The Sleeper player map returned NBA records. Its general news clock cannot verify when a particular status changed. The [ESPN injury page](https://www.espn.com/nba/injuries) is a manual check because of [automated access restrictions](https://disneytermsofuse.com/english/). We could not verify a supported free [Real](https://www.realapp.com/) feed. This decision concerns the new injury and lineup inputs. Review source permissions before any commercial or trading use.

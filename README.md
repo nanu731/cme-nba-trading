@@ -29,6 +29,7 @@ Run the commands below from the repository root. Keep local captures and journal
 - [Index checks](https://cme-nba-trading.pages.dev/#checks) show the arithmetic behind each estimate and whether an official comparison is possible. [Calendar](https://cme-nba-trading.pages.dev/#calendar) isolates the games between two hypothetical settlement dates.
 - [Archive](https://cme-nba-trading.pages.dev/#outlook) includes the price calculator. A buyer pays the ask and a seller receives the bid. The calculator uses the entered costs and slippage. Each point is worth $0.10 on a Micro or $10 on a standard contract.
 - [Market](docs/DAILY.md#market-forward-test) revises today’s scheduled game using a saved pregame moneyline. [Forward](https://cme-nba-trading.pages.dev/#forward) tracks it separately from the morning trial. [Matched games](data/market_windows.csv) include the gaps.
+- [Market with player models](docs/DAILY.md#market-with-player-models) compares six combinations against the original 22 forecasts. [Backtest](https://cme-nba-trading.pages.dev/#backtest) shows how the ranking changes across dates. The Worker saves fresh comparisons for both teams when all inputs arrive.
 - [Backtest](https://cme-nba-trading.pages.dev/#backtest) compares player and team forecasts, including [rosters, minutes and recent trades](docs/DEPTH.md) across six four-week periods. [Forward](https://cme-nba-trading.pages.dev/#forward) shows the [daily three-model trial](docs/DAILY.md#rolling-forward-test) for all 30 teams and separately pairs the 60 sealed Rotation forecasts with the original Paired predictions made before play.
 
 ## Verify a checkout
@@ -59,6 +60,7 @@ For a local preview, serve the checked-in snapshots with `python3 -m http.server
 | --- | --- | --- |
 | Collection | [cloud_data.mjs](worker/cloud_data.mjs) | Match schedules and team boxes, validate final scores and reject incomplete games |
 | Market | [Input checks](worker/cloud_market.mjs), [trial](worker/cloud_market_trial.mjs), [controls](src/market_history.py), [replay](scripts/market_replay.mjs) | Compare pregame probabilities on the same team windows |
+| Market with player models | [Replay](src/blend_study.py), [frozen fits](src/depth_seed.py), [live minutes](worker/cloud_depth.mjs), [results](web/blends.json) | Test equal weighting and replacing the opening game |
 | Forecasts | [cloud_model.mjs](worker/cloud_model.mjs), [cloud_model_seed.py](src/cloud_model_seed.py) | Combine frozen prior seasons with current games and estimate uncertainty |
 | Evaluation | [cloud_score.mjs](worker/cloud_score.mjs), [cloud_index.mjs](worker/cloud_index.mjs) | Score closed windows and check reconstructed levels against licensed releases when available |
 | Manual scenarios | [scanner.mjs](web/scanner.mjs), [scan-view.mjs](web/scan-view.mjs), [pricing.mjs](web/pricing.mjs) | Match the forecast to the reconstructed close, estimate both sides through fixing and keep quotes in page memory only |
