@@ -83,7 +83,7 @@
         <div>
           <p><strong>Compare the timing</strong>We save player forecasts in the morning. Matchup adds pregame odds later. Check the first-game weights to see how much each forecast counts.</p>
           <p><strong>Read a row</strong>Paired looks at team history. Rotation looks at who plays. Persistence averages their guesses unless Rotation is higher twice or lower twice, one forecast window apart. Then it goes with Rotation.</p>
-          <p><strong>Wait for results</strong>After the games, check how far off we were. Even a perfect guess can lose money if you paid too much for the contract.</p>
+          <p><strong>Wait for results</strong>Start with fixed dates. They keep the same games from counting twice. Check how many games had missing data. Even a perfect guess can lose money if you paid too much for the contract.</p>
         </div>
       </details>
       <details class="guide" data-guide="#backtest" hidden>
@@ -185,9 +185,9 @@
                     <option value="best">Better side</option><option value="long">Long EV</option><option value="short">Short EV</option>
                   </select></label>
                 </div>
-                <p class="note">Hypothetical dollars per contract using your costs and our rebuilt scores. We can’t verify official levels, prices or fills.</p>
+                <p class="note">Hypothetical dollars per contract using your costs and our rebuilt scores. We can’t verify official levels, prices or fills. <a href="/audit.html#retest" target="_blank" rel="noopener">Why profits remain unknown (new tab)</a></p>
                 <p id="scanCount" role="status"></p>
-                <p id="scanAge" class="note"></p>
+                <p id="scanAge" class="note" aria-live="polite"></p>
               </div>
               <div class="scroll" tabindex="0" role="region" aria-label="Ranked teams and net dollars per contract">
                 <table><thead><tr><th>Rank</th><th>Team</th><th>Est. fixing</th><th>Long EV</th><th>Short EV</th><th>Better side</th></tr></thead>

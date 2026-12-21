@@ -383,6 +383,58 @@ function optimizedStudy(ref){
   return s
 }
 
+function cutoffHistory(a){
+  const t=a?.tuesday?.all,c=a?.calendar
+  if(a?.frozen!==optimizedAlias() || !validScores(t?.scores,['Uncut','Frozen','EqualSplice','Paired','Flat']) ||
+      !validScores(c?.fallback,['Paired',...tailModels]) ||
+      ![t.flips,t.eligible,c.starts,c.games,c.eligible].every(count) || t.flips>2*t.eligible || c.games>c.eligible)
+    return '<p>Calendar comparison unavailable.</p>'
+  return '<section id="cutHistory"><h3>What if the contract ends Tuesday?</h3>'+
+    '<p>We grade both guesses against games before the '+(days===7?'first':'fourth')+' Tuesday. '+
+    'Cutting out later games reversed '+t.flips+' of '+2*t.eligible+' team forecasts.</p>'+
+    '<dl class="scoreLine">'+[['Uncut','Full window'],['Frozen','Cut to Tuesday'],['EqualSplice','Equal, cut']].map(([k,label])=>
+      '<div><dt>'+label+'</dt><dd>'+t.scores[k].rmse.toFixed(2)+'</dd></div>').join('')+'</dl>'+
+    '<p>Lower RMSE is better. These starts overlap. If pregame inputs were missing, both sides used Paired. '+
+    'The dates are examples. We can’t verify a listing or final price.</p>'+
+    '<h3>What if we only start every '+days+' days?</h3><p>'+c.games+' of '+c.eligible+' games had all inputs across '+
+    c.starts+(c.starts===1?' start. One start can’t show consistency.':' starts.')+
+    ' For the full window, including Paired for gaps, '+modelLabel(a.frozen)+' scored '+c.fallback[a.frozen].rmse.toFixed(2)+
+    ' against '+c.fallback.EqualSplice.rmse.toFixed(2)+' for equal shares. All past outcomes have been seen.</p></section>'
+}
+
+function calendarView(a,daily){
+  const t=a?.tuesday,g=a?.gaps,c=a?.concentration
+  const valid=x=>Number.isFinite(x)&&x>=0
+  if(!t || !g || a.alias!==optimizedAlias() || ![a.origins,a.emptyDays,a.missedDays,a.scheduled,a.matched,
+      a.missed,a.pending,a.blocks,a.blocked,a.scored,a.fallback,g.noCheck,g.noPair,g.incomplete,
+      t.rows,t.matched,t.flips,t.blocked].every(count) || a.emptyDays+a.missedDays+a.blocks+a.blocked>a.origins ||
+      a.matched+a.missed+a.pending!==a.scheduled || g.noCheck+g.noPair+g.incomplete!==a.missed ||
+      a.scored>a.matched || a.fallback>a.missed || t.flips>t.rows || t.rows%2 || t.rows>2*(a.scored+a.fallback) ||
+      (t.rows?!['rolling','aligned','paired','equal','flat'].every(k=>valid(t.rmse?.[k])):t.rmse!==null) ||
+      (a.scored+a.fallback?!validScores(a.full,['Paired',...tailModels]) ||
+        !valid(a.full[a.alias].worst):a.full!==null))
+    return '<p class="ahead">Calendar totals unavailable. Check again after the next issue.</p>'
+  const m=t.rmse,details=c && count(c.checks) && count(c.robust) && c.robust<=c.checks?
+    '<p>After removing one team’s opening games at a time, the frozen rule beat equal shares in '+
+    c.robust+' of '+c.checks+' checks on matched games.'+
+    (count(c.dates)&&count(c.robustDates)?' Removing one start at a time, it won '+c.robustDates+' of '+c.dates+'.':'')+'</p>':''
+  return '<section class="ahead"><h3>'+(daily?'All starts · overlapping games':'Fixed Monday starts · every '+days+' days')+'</h3>'+
+    '<p><strong>'+a.matched+' of '+a.scheduled+' games</strong> had both forecasts. '+a.pending+' awaiting checks. '+
+    'Missing inputs leave both teams on Paired. '+g.noCheck+' missed checks · '+g.noPair+' missing odds pairs · '+g.incomplete+' incomplete model sets.</p>'+
+    '<p>'+a.origins+' dates · '+a.emptyDays+' without games · '+a.missedDays+' missed mornings with unknown schedules · '+
+    a.blocked+' overdue · '+a.blocks+' graded.</p>'+
+    (a.full?'<p>Graded '+a.scored+' matched games and '+a.fallback+' with Paired filling gaps. '+
+      'Full-window RMSE was '+a.full[a.alias].rmse.toFixed(2)+' for '+modelLabel(a.alias)+', '+
+      a.full.EqualSplice.rmse.toFixed(2)+' for equal shares and '+a.full.Paired.rmse.toFixed(2)+' for Paired. '+
+      'The frozen rule’s biggest miss was '+a.full[a.alias].worst.toFixed(2)+' points.</p>': '<p>Waiting for full windows to close.</p>')+
+    details+'<p><strong>Tuesday scenario</strong> '+(t.rows?
+      'Trimming to the '+(days===7?'first':'fourth')+' Tuesday changed direction in '+t.flips+' of '+t.rows+' team forecasts. '+
+      'RMSE went from '+m.rolling.toFixed(2)+' to '+m.aligned.toFixed(2)+'. Equal shares scored '+m.equal.toFixed(2)+
+      ', Paired '+m.paired.toFixed(2)+' and zero change '+m.flat.toFixed(2)+'.':'No scores yet.')+
+    (!daily && days===7?' Only Monday’s opener counts here, so the player weights can’t change this result.':'')+
+    (t.blocked?' '+t.blocked+' dates lack cutoff evidence.':'')+'</p></section>'
+}
+
 function optimizedSummary(s){
   const {fit,models,trainedGames,games}=s
   const metric=m=>models[m].rmse.toFixed(2)
@@ -399,7 +451,7 @@ function optimizedSummary(s){
       '<p>After windows starting through November 24 closed, the fitted shares were '+playerModels.map(p=>pct(locked.weights[p])+' '+p).join(', ')+
       '. On December starts they scored '+locked.rmse.toFixed(2)+' versus '+s.december.models.EqualSplice.rmse.toFixed(2)+' for equal shares.</p>':
       '<p><strong>No earlier window had closed.</strong> Walk-forward used equal shares every time. Only new games can test the fitted weights.</p>')+
-    '<p><a href="/audit.html">Can these forecasts make money?</a></p></section>'
+    cutoffHistory(s.audit)+'<p><a href="/audit.html">Can these forecasts make money?</a></p></section>'
 }
 
 function optimizedForward(w){
@@ -517,6 +569,7 @@ function pregamePanel(trial){
   if(trial?.pending===true)return '<div class="ahead"><p class="kicker">Matchup · '+days+' days</p><h2>Waiting for the first pregame check</h2>'+
     '<p>We’ll test Market for the opener and '+optimizedAlias().replace('Splice','')+' for later games. A separate check will use windows that don’t overlap.</p>'+
     '<p>We check for saved odds about 45 minutes before tipoff. When both teams have complete forecasts, their weights will appear here.</p>'+
+    '<p>We’ll also count every scheduled opener, even when pregame data is missing. We’ll compare full windows with Tuesday cutoffs. <a href="/audit.html#retest">See the audit</a></p>'+
     '<p>Scoring starts after the full '+days+' days and verified results. <a href="#backtest">See how Matchup did on past games</a></p></div>'
   const rows=Object.entries(w?.teams??{})
   const valid=([code,r])=>Object.hasOwn(names,code) && Object.hasOwn(names,r?.opp) && code!==r.opp &&
@@ -535,6 +588,9 @@ function pregamePanel(trial){
   return intro+'<p>'+label(day(trial.start),true)+' · '+m.checked+' of '+m.scheduled+' games processed, including failed checks and late attempts. '+
     (w.due?rows.length/2+' with a saved pair. '+(rows.length?'First check for results on '+label(day(w.due),true)+'.':
       'No matched forecasts yet.'):'No full '+days+'-day window left this season.')+'</p></div>'+today+
+    '<section id="calendarTrial">'+calendarView(w.audit,false)+
+    '<details><summary>Compare every day, including overlapping starts</summary>'+calendarView(w.daily,true)+'</details>'+
+    '<p class="ahead">Errors use reconstructed points. Lower is better. Tuesday is a timing check only. <a href="/audit.html#retest">Read the profit audit</a></p></section>'+
     '<div class="ahead"><h3>Errors on the same team forecasts</h3>'+
     '<p>'+w.scored+' scored · '+w.pending+' pending · '+w.blocked+' dates blocked. '+
     (w.scored?'Lower is better. RMSE gives big misses more weight. MAE is the average absolute miss.':

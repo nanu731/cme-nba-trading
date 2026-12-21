@@ -580,3 +580,10 @@ button,a {touch-action:manipulation}
 .audit caption {font-weight:600;text-align:left;margin-bottom:9px}
 .audit ol {padding-inline-start:22px}
 .audit .sub {font-size:.91rem}
+
+#cutHistory,#calendarTrial {border-top:1px solid var(--line);margin-top:20px}
+#cutHistory {padding-top:16px}
+#calendarTrial {background:var(--tint);border-bottom:1px solid var(--line)}
+#calendarTrial summary {padding-block:8px}
+#calendarTrial a,#scanOutput .note a {text-decoration:underline;text-underline-offset:3px}
+.audit h3 {margin:26px 0 8px;line-height:1.3}

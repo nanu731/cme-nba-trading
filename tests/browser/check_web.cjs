@@ -139,6 +139,7 @@ async function run() {
     await top.locator('button').press('Enter')
     assert.equal(await scan('#detailHead').textContent(),names.ATL)
     assert.equal(await scan('#scanDetail tbody tr').count(),1)
+    assert.match(await scan('#scanDetail').innerText(),/doubling fees and slippage leaves \$1\.0368.*one-point worse entry at the original costs leaves \$1\.4368/)
     assert.match(await scan('#scanDetail').innerText(),/Fees and slippage total \$0\.50/)
     assert.match(await scan('#scanDetail').innerText(),/Oklahoma City Thunder.*\$1\.5368 to -\$1\.00/)
     assert.deepEqual(await scan('.hurdles b').allTextContents(),['−10','−25.37','+2'])
@@ -186,6 +187,7 @@ async function run() {
     await scan('#scanSlip').fill('1')
     await scanner.clock.setFixedTime(new Date(issue.start+'T12:15:00Z'))
     await scan('#ask-DAL').fill('8040')
+    assert.match(await scan('#scanAge').innerText(),/typed over 5 seconds ago/)
     assert.match(await scan('#scanAge').innerText(),/7:00:00 AM.*7:15:00 AM/)
     const level=issue.teams.find(t=>t.code==='DAL')[28].fixtures.filter(f=>f.date<'2027-01-04')
       .reduce((sum,f)=>sum+f.change,close.rows.find(t=>t.code==='DAL').estimate)
@@ -198,6 +200,7 @@ async function run() {
     await scan('#ask-DAL').fill('8040')
     await scan('#scanFee').fill('1')
     await scan('#scanSlip').fill('1')
+    assert.match(await scan('#scanCount').innerText(),/\$7\.00 exchange-only/)
     assert(Math.abs(await longNet()-((level-8040-1)*10-1))<0.0001)
     // A profitable scenario must not look like a tie after rounding.
     await scan('#bid-HOU').fill('9093')
@@ -393,6 +396,12 @@ async function run() {
     const independent=Object.fromEntries(['RotationSplice','DepthSplice','NoMovesSplice','EqualSplice'].map(k=>[k,blendResults[k]]))
     trial.market.windows[7].optimized={alias:'RotationSplice',first:'2026-12-21',selected:false,reserved:2,blocked:1,blocks:1,scored:2,results:independent}
     trial.market.windows[28].optimized={alias:'NoMovesSplice',first:'2026-12-21',selected:false,reserved:0,blocked:0,blocks:0,scored:0,results:null}
+    const auditScores=Object.fromEntries(Object.entries({...independent,Paired:score(4)}).map(([k,v])=>[k,{...v,worst:8}]))
+    const audit={alias:'RotationSplice',origins:3,missedDays:0,emptyDays:1,scheduled:4,matched:2,missed:1,pending:1,
+      scored:1,fallback:1,blocked:0,blocks:1,full:auditScores,results:auditScores,gaps:{noPair:1,noCheck:0,incomplete:0},
+      concentration:{teams:2,wins:1,checks:0,robust:null,dates:1,robustDates:null},tuesday:{flips:1,rows:4,matched:2,blocked:0,
+        rmse:{aligned:3,rolling:4,paired:6,equal:3,flat:9}}}
+    Object.assign(trial.market.windows[7],{audit,daily:audit})
     const brokenPair=structuredClone(trial)
     delete brokenPair.market.windows[7].teams.BOS
     await waiting.route('**/trial.json',r=>r.fulfill({json:brokenPair}))
@@ -455,8 +464,13 @@ async function run() {
         ['+8','+18','+14','+16'])
       if(n===7){
         assert.deepEqual(await find('#marketTrial > table tbody tr').first().locator('td').allTextContents(),['DARKO','1.00','1.00'])
-        await find('#marketTrial summary').first().click()
+        await find('#marketTrial summary').filter({hasText:'Compare with morning models'}).click()
+        await find('#calendarTrial summary').click()
+        assert.match(await find('#calendarTrial').innerText(),/All starts · overlapping games/)
+        await find('#calendarTrial summary').click()
         assert.equal(await find('#marketTrial details[open] tbody tr').count(),6)
+        assert.match(await find('#calendarTrial').innerText(),/2 of 4 games/)
+        assert.match(await find('#calendarTrial').innerText(),/1 of 4 team forecasts/)
         await checkRanks(find('#blendScores'),blendResults,15)
         await checkRanks(find('#optimizedForward'),independent,4)
         assert.match(await find('#optimizedForward').innerText(),/2 reserved · 1 scored · 1 blocked/)
@@ -516,6 +530,7 @@ async function run() {
       const replay=matchup[n]
       await checkRanks(find('#marketRanks'),optimized[n].models,32)
       const fitted=await find('#optimizedSummary').innerText()
+      assert(fitted.includes(optimized[n].audit.tuesday.all.scores.Frozen.rmse.toFixed(2)))
       assert(fitted.includes(optimized[n].models.WalkForward.rmse.toFixed(2)))
       assert.match(fitted,n===7?/151 of 184/:/No earlier window/)
       await find('#marketReplay details:not(.period) summary').last().press('Enter')
@@ -604,7 +619,11 @@ async function run() {
     await find('#optimizedSummary a[href="/audit.html"]').click()
     assert.match(await find('article h1').innerText(),/project a profit/)
     assert.match(await find('#controls').innerText(),/verdict/)
-    assert.equal(await find('article tbody tr').count(),6)
+    assert.equal(await find('article table').nth(1).locator('tbody tr').count(),6)
+    const cuts=await find('article table').first().locator('tbody tr').allTextContents()
+    for(const [i,k] of ['Uncut','Frozen','EqualSplice','Paired','Flat'].entries()){
+      for(const n of [7,28])assert(cuts[i].includes(optimized[n].audit.tuesday.all.scores[k].rmse.toFixed(2)))
+    }
     assert.equal((await find('#simple ~ p').allTextContents()).join(' ').trim().split(/\s+/).length,400)
     for (const width of [320,768,1280]) {
       await page.setViewportSize({width,height:820})

@@ -25,9 +25,44 @@
       <h1>Can Courtline project a profit?</h1>
       <p><strong>No defensible profit estimate exists yet.</strong> Courtline has a basketball forecast. It lacks the executable futures prices and official outcomes needed to determine whether the forecast could earn money. Positive, zero and negative returns are all consistent with the evidence. I recommend keeping the strategy in observation at $0.</p>
       <p>The most damaging finding is how little room there is between the fitted winner and a simple average. Removing Memphis reverses Rotation’s weekly advantage over equal thirds. Some historical opponents were knowable only after the forecast date. No tested trade connects those basketball results to a realizable dollar gain.</p>
-      <p class="sub"><a href="#evidence">Forecasts</a> · <a href="#fragility">Failure tests</a> · <a href="#cost">Trading costs</a> · <a href="#controls">Decision rule</a> · <a href="#simple">Plain English</a> · <a href="/#forward">Forward results</a></p>
+      <p class="sub"><a href="#retest">New tests</a> · <a href="#evidence">Forecasts</a> · <a href="#fragility">Failure tests</a> · <a href="#cost">Trading costs</a> · <a href="#controls">Decision rule</a> · <a href="#simple">Plain English</a> · <a href="/#forward">Forward results</a></p>
 
-      <h2 id="evidence">What the optimizer actually found</h2>
+      <h2 id="retest">What changed after the audit?</h2>
+      <p><strong>Keep the trading budget at $0.</strong> Matching the dates helped. Choosing one player model over the others still looks fragile. We kept Paired on Daily and Scanner and froze the two historical winners for observation. No live orders, assumed fills or estimates of profit enter these scores.</p>
+
+      <h3>Stop counting games when the contract would end</h3>
+      <p>Imagine checking on Monday for a Tuesday deadline. Wednesday’s game can’t change Tuesday’s score. We used the first Tuesday after the start for the short test and the fourth for the longer test. Each row below uses exactly the same outcomes for every forecast, through the day before that Tuesday.</p>
+      <table>
+        <caption>Tuesday scenarios · RMSE in reconstructed points</caption>
+        <thead><tr><th scope="col">Forecast</th><th scope="col">First</th><th scope="col">Fourth</th></tr></thead>
+        <tbody>
+          <tr><td>Full window</td><td>162.64</td><td>417.64</td></tr>
+          <tr><td>Frozen rule, cut</td><td>143.79</td><td>400.11</td></tr>
+          <tr><td>Equal thirds, cut</td><td>143.66</td><td>402.05</td></tr>
+          <tr><td>Paired, cut</td><td>151.26</td><td>442.58</td></tr>
+          <tr><td>Zero change</td><td>158.64</td><td>432.53</td></tr>
+        </tbody>
+      </table>
+      <p>Lower is better. The frozen rule uses Market for the opener, then Rotation for the week or NoMoves for four weeks. Shortening the forecast flipped its direction on 52 of 460 team forecasts and 4 of 218 longer ones. The full-window row deliberately keeps games past the cutoff so you can see how much the timing matters. The improvement shows the cost of using the wrong dates. It doesn’t tell us whether the market mispriced a contract.</p>
+      <p>We counted both teams in all 230 weekly and 109 longer opening games. When the pregame pair was missing, every rule used Paired for both sides, covering 46 and 23 gaps. Paired here supplies a basketball prediction only. The zero-change comparison always predicts no movement. None of these rows uses a futures price.</p>
+      <p>These are calendar examples. We haven’t verified the listings, actual publication times, postponements or official final levels. A monthly contract needs its own trading calendar. For a specific date, use the <a href="/#scanner">practice scanner</a>. It leaves out games on and after the chosen date.</p>
+
+      <h3>Would the result hold up on different dates?</h3>
+      <p><strong>Weekly.</strong> Starting every seven days from November 8 left six starts with 39 matched games out of 46. For the original full weeks, Rotation splice scored 200.12 against 200.15 for equal shares on the matched games. Its average absolute miss was slightly worse. After the Cup quarterfinals only two fixed starts remained. Equal shares beat Rotation there. For those two starts with Tuesday cutoffs and gaps included, even guessing zero change beat the frozen rule, 115.36 to 117.13.</p>
+      <p><strong>Four weeks.</strong> Starting every 28 days left a single November 8 start with seven matched games. Depth splice narrowly beat NoMoves splice, 391.05 to 391.35, over the full period. No four-week start survived the calibration and Cup checks. There are no untouched historical starts at either horizon.</p>
+      <p><strong>The Monday check.</strong> The fixed live trial starts on a Monday. Repeating that weekday from November 9 gave five weekly starts and one longer start. Monday through Monday night leaves only the opener for the Tuesday test, so Market and the missing-game fallback do all the work. The frozen and equal rules tied at 98.88. For the fourth Tuesday, equal shares beat the frozen rule 360.82 to 362.36 across eight games. The daily trial includes other weekdays so later games can still test the player models.</p>
+      <p><strong>How much hinges on one team?</strong> We removed both sides of each club’s opening games in turn. The frozen model beat equal shares in 29 of 30 weekly checks and all 30 longer checks. Removing seven consecutive start dates instead gave 26 of 30 and 9 of 9. These tests reuse outcomes. A team can still appear as a later opponent. The original team-only exclusions below answer a different question.</p>
+
+      <h3>What’s running now?</h3>
+      <ol>
+        <li><strong>Start with the schedule.</strong> From December 21, Cloudflare tracks every eligible day and a separate set of starts seven or 28 days apart. The fixed dates never slide to a day with better data. Missed mornings, empty schedules, failed checks, incomplete forecasts and overdue grades stay visible. We can’t count games on a day with no saved schedule.</li>
+        <li><strong>Save what was known.</strong> Keep the original schedule, player cutoff, morning injury and lineup snapshots, odds retrieval and save times, and forecasts. Grade the same box scores at both endpoints after the full window closes. The bookmaker’s original quote time remains unknown. A late lineup preview never rewrites a scored prediction.</li>
+        <li><strong>Keep money separate.</strong> The cloud journal records missing quotes for all 30 teams. The private replay requires permission, a plan fixed beforehand, an exact instrument, verified basis, costs, size, fresh quotes and a final settlement to score. It rejects unreviewed rule changes. The <a href="https://www.cftc.gov/filings/orgrules/rules12152670557.pdf#page=5">December 31 filing</a> places supplemental details under separate cover. A date check alone cannot establish the applicable formula.</li>
+        <li><strong>Test the downside.</strong> The scanner shows worse entry prices, doubled costs and opposing picks that share games. The offline replay checks capital and adverse loss limits. It compares forecast error with the quote midpoint, tests a delayed book, groups overlapping exposures and measures drawdown at settlement. It cannot measure intraday margin calls. These controls have been tested with fixtures. We have no verified market sample to run them on.</li>
+      </ol>
+      <p><a href="/#forward">See live coverage</a> · <a href="/optimized.json">Download the results</a> · <a href="https://github.com/nanu731/cme-nba-trading/blob/main/docs/DAILY.md#profit-audit-follow-up">Reproduce the comparisons</a></p>
+
+      <h2 id="evidence">Original audit · What the optimizer found</h2>
       <p>Market converts pregame sportsbook odds into an estimate for the first game only. For later games, Rotation uses recent playing time, Depth projects minutes and roles, and NoMoves follows observed affiliations without resetting roles after a move. We minimized whole-window squared error separately for seven and 28 days. Each player model’s share must be zero or positive, and the three must sum to 100%.</p>
       <p>The solver checks the interior and all three edges of the weight triangle. The best solutions are corners. Both already appear in the original 31 rows, so counting the fits again would manufacture extra winners.</p>
       <table>

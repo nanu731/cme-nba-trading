@@ -137,6 +137,10 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
       ' ET. These are typing times. Prices may already have changed.':'Estimates use games scheduled before the fixing. Select a team to see them.')+
       (stale?' Recheck '+stale+(stale===1?' team':' teams')+' with a bid or ask typed over 5 seconds ago.':'')
     // Update the warning without replacing the focused ranking button.
+    for(const row of ranked){
+      const old=staleEntries([row],book.quotes,now)
+      $('err-'+row.code).textContent=old?'Recheck price':''
+    }
     const next=times.find(time=>now-time<=5000)
     if(next) ageTimer=setTimeout(()=>showAge(ranked),5001-(now-next))
   }
@@ -178,7 +182,7 @@ export function mountScanner(issue,checks,{club,day,label,labelISO,number,signed
       '<div class="rangeValues">'+points.map(([label,value,net])=>'<div><span>'+label+'</span><b>'+number(value,6)+'</b>'+
           (r.rank?'<span>Long '+usd(net.long)+'</span><span>Short '+usd(net.short)+'</span>':'')+'</div>').join('')+'</div>'+
       caution+'<p>In 2025–26, '+band.inside+' of '+band.tested+' comparable forecasts ('+number(100*band.inside/band.tested)+
-      '%) landed inside. Results can fall outside this range. Games overlap, and this leaves out any error in our starting score. <a href="/research.html#gameCounts">How we checked</a></p></section>'
+      '%) landed inside. Results can fall outside this range. Games overlap, and this leaves out any error in our starting score. <a href="/research.html#gameCounts" target="_blank" rel="noopener">How we checked (new tab)</a></p></section>'
   }
 
   function showDetail(){
