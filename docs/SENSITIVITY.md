@@ -38,3 +38,14 @@ Each run recalibrated the Paired prediction ranges on 2024–25 alone. Test cove
 Run `python3 -B src/sensitivity.py` from the repository root with the original local `private/games.json` identified by [sources.json](../data/sources.json). The [script](../src/sensitivity.py) checks the file hashes against commit `183ca18`, then reproduces the Paired forecasts in [windows.csv](../data/windows.csv) and [web/study.json](../web/study.json) and the published error metrics within 0.00000001 points. It checks dates, teams, game counts and outcomes for every historical window. Each scenario starts from a fresh in-memory copy and writes no study files.
 
 This is a post hoc check of three flagged games. It keeps the [protocol](SPEC.md), model and parameters fixed. It cannot estimate the frequency of other box or schedule errors, establish independent forward performance or justify choosing a different model from the test results.
+
+## Common calendar shocks
+
+The [portfolio test](../src/sensitivity.py) uses the 95th percentile of the equal-weight average Paired overprediction for 30 teams in each non-overlapping test window. Positive means the average score came in below forecast. Compare the original aligned blocks against 10,000 independent cross-team draws with replacement from each team's own windows, NumPy seed 20261221. This destroys common calendar shocks but preserves each team's marginal distribution in expectation.
+
+| Days | Original blocks | Joint points | Independent points |
+| --- | ---: | ---: | ---: |
+| 7 | 24 | 7.03 | 49.02 |
+| 28 | 6 | 15.61 | 104.88 |
+
+League-wide offsets are strong in this archive. Some scoring components cancel by construction. Do not infer that a selected subset, a long/short book or several contracts referencing one game will enjoy those offsets. Six blocks are inadequate for reliable tail inference. No prices or fills enter this diagnostic.

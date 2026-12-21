@@ -2,6 +2,12 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](docs/SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Portfolio stress and monitoring · December 21
+
+From 95bfec2, [production Pages](https://8330fcb4.cme-nba-trading.pages.dev/audit#stress) deployed through MCP from f9aca12. The Scanner now charts tab-only paper equity and drawdown. [Offline scenarios](docs/REPLAY.md) test delayed liquidity, shared risk, intraday marks and margin stops. [Paper adapter](docs/PAPER.md) reserves before submission and looks up unresolved instructions on one host. No real broker, forced liquidation or distributed recovery. See [joint error study](docs/SENSITIVITY.md#common-calendar-shocks) and [airport proxies](docs/STUDY.md). No model changes.
+
+Passed make verify (134 Python, 138 Node and frozen replays), two R checks and both five-width Chrome suites locally and in production. Last cloud run December 20 reported 30 gaps. Trial pending before December 21 15:05 UTC alarm. Existing cloud forecasting continues. Weekly public-source and trial review scheduled separately on device for the season. Next verify fresh pregame records and grade only complete windows. No entitlement, spending, outreach, live orders or demonstrated profit.
+
 ## Independent checklist review · December 21
 
 Started at ecc7ffc. [Pages release](https://158bf961.cme-nba-trading.pages.dev) from 0840f9f passed both five-width Chrome suites locally and in production. Added session pins, a manual depth ladder, unavailable portfolio measures, contract directory and projected calendar. The Worker is unchanged. Its last published run still showed December 20, 30 gaps and a December 21 15:05 UTC alarm.
