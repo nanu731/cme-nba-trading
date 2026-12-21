@@ -325,10 +325,14 @@ function bestModel(s,models){
 
 function blendSummary(s){
   const combo=bestModel(s,combos),prior=bestModel(s,replayModels),wins=s.leaveOneOut?.[combo]
+  const weeks=s.leaveWeekOut
+  const trials=combos.every(m=>count(weeks?.[m]))?combos.reduce((sum,m)=>sum+weeks[m],0):0
   return '<p><strong>'+modelLabel(combo)+' ranked '+rank(s.models,combo)+' of 28</strong> with RMSE of '+
     s.models[combo].rmse.toFixed(2)+' points. '+prior+' led the original 22 with '+s.models[prior].rmse.toFixed(2)+'.</p>'+
     (count(wins)&&wins<=s.dates?'<p>When we dropped one start date at a time, '+modelLabel(combo)+
-      ' led the six combinations in '+wins+' of '+s.dates+' checks.</p>':'')
+      ' led the six combinations in '+wins+' of '+s.dates+' checks. '+
+      (trials?'When we dropped seven consecutive start dates at a time, it led in '+weeks[combo]+' of '+trials+
+        ' checks. Those checks overlap.':'')+'</p>':'')
 }
 
 function weeklySplit(b){

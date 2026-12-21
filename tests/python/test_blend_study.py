@@ -56,3 +56,7 @@ class BlendStudyTests(unittest.TestCase):
         for sample in result.values():
             self.assertEqual(sum(sample["leaveOneOut"].values()), sample["dates"])
         self.assertNotIn("december", result["28"])
+        self.assertEqual(sum(result["7"]["leaveWeekOut"].values()), 30)
+        self.assertEqual(result["7"]["leaveWeekOut"]["RotationSplice"], 28)
+        self.assertEqual(result["7"]["leaveWeekOut"]["NoMovesSplice"], 2)
+        self.assertEqual(result["28"]["leaveWeekOut"]["NoMovesSplice"], 9)

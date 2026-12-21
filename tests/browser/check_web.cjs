@@ -475,6 +475,7 @@ async function run() {
       }
       await checkRanks(find('#marketRanks'),blends)
       assert.match(await find('#marketReplay').innerText(),new RegExp(blends.leaveOneOut[blends.bestCombo]+' of '+blends.dates+' checks'))
+      assert.match(await find('#marketReplay').innerText(),n===7?/led in 28 of 30 checks/:/led in 9 of 9 checks/)
       if(n===7){
         assert.match(await find('#marketReplay').innerText(),/On December starts/)
         for(const [i,sample] of [blends.december,blends.november].entries()){

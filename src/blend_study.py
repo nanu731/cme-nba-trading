@@ -4,6 +4,7 @@ import csv
 import hashlib
 import io
 import json
+from datetime import date, timedelta
 from math import fsum, isfinite, sqrt
 from operator import itemgetter
 from pathlib import Path
@@ -112,6 +113,20 @@ def evaluate():
             count = sum(r["start"] != omitted for r in eligible)//2
             wins[score(subset, count)["bestCombo"]] += 1
         report["leaveOneOut"] = wins
+        # Consecutive starts reuse many outcomes. Remove a full week of start
+        # dates at a time and slide the omitted interval by one calendar day.
+        first = date.fromisoformat(min(r["start"] for r in sample))
+        last = date.fromisoformat(max(r["start"] for r in sample))
+        weekly = dict.fromkeys(COMBOS, 0)
+        calendar_days = (last - first).days + 1
+        for offset in range(calendar_days - 7 + 1):
+            left = (first + timedelta(days=offset)).isoformat()
+            right = (first + timedelta(days=offset+7)).isoformat()
+            subset = [r for r in sample if not left <= r["start"] < right]
+            count = sum(not left <= r["start"] < right for r in eligible)//2
+            winner = score(subset, count)["bestCombo"]
+            weekly[winner] += 1
+        report["leaveWeekOut"] = weekly
         if days == "7":
             # All November selection windows finish before December evaluation begins.
             for label, first, last in (("november", "2026-11-08", "2026-11-24"),
