@@ -66,6 +66,14 @@
           </table>
           <p>With 14 games, about 28 in 100 results fell outside. That’s more than we aimed for. Some games appear in several forecasts. We skip counts above 14 because we lack enough examples. Daily keeps its original ranges.</p>
         </div>
+        <details open id="profit">
+          <summary>Can these forecasts make money?</summary>
+          <p><strong>We can’t estimate trading profits yet.</strong> <a href="/audit.html">Read the full profit audit</a>. The scores here measure how closely a forecast tracked basketball results. A buyer also needs a seller offering a low enough price. A correct forecast can lose money after fees.</p>
+          <p>We have no authorized live CME order book, matched fills or verified final settlements for these forecasts. The scanner uses Paired and the prices you type. Its estimates assume you can trade at those prices. The paper log records gaps when quotes are missing.</p>
+          <p>Market uses sportsbook odds for the opening game. We tried every possible split of the remaining weight among Rotation, Depth and NoMoves by solving for the minimum squared error. The full sample picked Rotation alone for seven days and NoMoves alone for 28 days. Those choices reproduce two existing rows.</p>
+          <p>Walk-forward recalculates the shares at each start using only windows that have ended. Until then, it splits the weight evenly. We had already seen these games, and November data helped set Market’s scale. No four-week window finished in time to train another one.</p>
+          <p><a href="/#backtest">See the errors</a> or <a href="/#forward">follow forecasts saved before tipoff</a>. The separate window check waits a full forecast period before picking the next start so the same games can’t boost the count twice.</p>
+        </details>
         <details open id="market">
           <summary>Can pregame odds improve a team forecast?</summary>
           <p>On <a href="/#forward">Forward</a>, Market revises the first game in a 7-day or 28-day forecast when a team plays that day. Paired still supplies every later game. We compare errors on the same teams and start dates. Daily and Scanner keep their morning estimates.</p>

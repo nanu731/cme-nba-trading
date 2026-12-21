@@ -206,6 +206,11 @@ figcaption span:last-child:before {height:9px;width:8px;border-block:2px solid #
 :is(#marketReplay,#blendScores,#blendTeams) td {padding-block:9px}
 #marketRanks:focus-visible,#blendTeams .scroll:focus-visible {outline-offset:-3px}
 #marketTrial {margin-bottom:20px}
+#optimizedForward {border-block:1px solid var(--line);background:var(--soft)}
+#optimizedForward tr>:nth-child(2) {text-align:left}
+#optimizedForward .ahead {max-width:70ch}
+#marketReplay details #matchupSummary {padding-top:16px}
+#optimizedSummary h3 {margin:18px 0 0}
 #marketTrial .scroll {overflow:auto;white-space:nowrap}
 #marketTrial h3 {font-size:16px}
 #marketTrial summary {padding:16px 22px;cursor:pointer;color:var(--blue)}
@@ -563,3 +568,15 @@ button,a {touch-action:manipulation}
   #scanEntry .club {display:grid;gap:0}
   #scanOutput th {font-size:11px}
 }
+
+.audit {max-width:760px;margin:32px auto;padding:clamp(16px,4vw,42px);overflow-wrap:anywhere}
+.audit h1 {font-size:clamp(1.85rem,4vw,2.7rem)}
+.audit h2 {margin:32px 0 12px;border-top:1px solid var(--line);padding-top:22px;scroll-margin-top:12px;text-wrap:balance}
+.audit :is(p:not(.kicker),li) {line-height:1.62;margin-top:12px}
+.audit a {text-decoration:underline;text-underline-offset:3px}
+.audit a:hover {color:var(--ink)}
+.audit table {margin-block:18px}
+.audit :is(th,td) {padding:10px 5px;font-size:clamp(.79rem,2vw,.94rem)}
+.audit caption {font-weight:600;text-align:left;margin-bottom:9px}
+.audit ol {padding-inline-start:22px}
+.audit .sub {font-size:.91rem}

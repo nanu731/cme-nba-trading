@@ -89,7 +89,7 @@
       <details class="guide" data-guide="#backtest" hidden>
         <summary>How can I tell if a forecast was useful?</summary>
         <div>
-          <p><strong>Compare the same games</strong>Start with Matchup and Fixed 75%. Both predict the same games. Matchup changes how much it trusts the odds for each game. Fixed always gives the odds three quarters of the first game. Compare scores within each table.</p>
+          <p><strong>Compare the same games</strong>Market uses the odds for game one. For the rest, compare the best mix picked after the games with Walk-forward, which picks shares from earlier finished windows. Equal splice gives each player model one third.</p>
           <p><strong>Measure a miss</strong>If we guessed +30 and got +10, we missed by 20. MAE is how far off we were on average. RMSE counts big misses more heavily. Positive bias means we tended to guess too high.</p>
           <p><strong>Check consistency</strong>Would a different model win if you left out one week or one 28-day stretch? We call each stretch a block. Coverage tells you how often the range caught the result, regardless of whether a trade would’ve made money.</p>
         </div>
