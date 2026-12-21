@@ -459,3 +459,20 @@ test('same-issue monthly schedules must agree and overlapping contracts form one
   bases[1].gameOpponents[0]='CHI'
   assert.throws(replay,/schedule/)
 })
+
+test('a later decision for another size cannot change the fixing methodology',()=>{
+  for(const conflict of [false,true]){
+    const {put,run,bases}=monthlyPair()
+    const expiry=bases[0].expiry
+    put('instruments',[{...instrument,product:'BOSBM',lastTradeAt:expiry}])
+    assert.equal(run().decisions,1)
+    const next={...day,start:'2026-12-21',through:day.start,issuedUtc:'2026-12-21T15:04:00Z'}
+    const id={product:'BOSB',size:'standard',securityId:'456'}
+    const receivedAt='2026-12-21T15:04:59Z'
+    put('instruments',[{...instrument,...id,lastTradeAt:expiry,receivedAt:'2026-12-21T14:00:00Z'}])
+    put('quotes',[{...quote,...id,expiry,quotedAt:receivedAt,receivedAt}])
+    put('basis',[{...bases[1],through:day.start,cutoffAt:'2026-12-21T15:01:00Z',
+      methodology:conflict?'changed':bases[1].methodology}])
+    assert.equal(run(next,now+86400000).decisions,conflict?0:1)
+  }
+})

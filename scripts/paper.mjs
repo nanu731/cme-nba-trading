@@ -115,7 +115,9 @@ function dailyRows(dir, day, auth, previous, scored, clock) {
   const reviewed = rows.map(r => {
     if (!r.side) return r
     const group = candidates.get(r.team)
-    if (group.some(other => other.basis.level !== r.basis.level ||
+    const priorConflict = [...previous.values()].some(other => other.team === r.team &&
+      time(other.forecast.expiry) === time(r.forecast.expiry) && other.basis.methodology !== r.basis.methodology)
+    if (priorConflict || group.some(other => other.basis.level !== r.basis.level ||
         (time(other.forecast.expiry) === time(r.forecast.expiry) &&
           (other.forecast.fair !== r.forecast.fair || other.basis.methodology !== r.basis.methodology)))) {
       return { team: r.team, instrument: r.instrument, quote: null, reason: 'conflicting_basis' }
