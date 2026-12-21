@@ -164,14 +164,15 @@ import {captureMarket,lead} from '../../worker/cloud_market_trial.mjs'
 
 test('the scheduled morning seal feeds the pregame comparison without exposing the private player history',
   {skip:!existsSync('private/depth-seed.json')||!existsSync('private/rotation-seed.json')},async()=>{
-    const db=database(),day='2026-12-21',data=archive(day)
+    const db=database(),day='2026-12-20',data=archive(day)
     const {home,away}=data.season.find(g=>g.date===day)
     const game={home,away,id:'123',tip:data.tip}
     data.slate=[game]
     const seed=JSON.parse(readFileSync('private/rotation-seed.json'))
     seed.depth=JSON.parse(readFileSync('private/depth-seed.json'))
     const through='2026-12-18' // A delayed box feed must use only published player history.
-    await run(db,{...initial,playerSeed:seed},()=>Date.parse(day+'T15:05Z'),()=>data,
+    // Shift the bootstrap date back a day to exercise the first rolling issue with this seed.
+    await run(db,{...initial,issue:{start:'2026-12-19'},playerSeed:seed},()=>Date.parse(day+'T15:05Z'),()=>data,
       ()=>({games:[],through,names:{}}),()=>({ok:false,rows:[]}),()=>({teams:{}}))
     const saved=db.read('depth/'+day)
     assert.equal(saved.issuedUtc,db.read('trial/'+day+'/7').issuedUtc)
