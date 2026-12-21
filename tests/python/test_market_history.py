@@ -61,3 +61,14 @@ class TestMarketHistory(unittest.TestCase):
         for a, b in zip(before, after):
             self.assertNotEqual(a.pop("actual"), b.pop("actual"))
             self.assertEqual(a, b)
+
+    @patch("market_history.origins", return_value=[("2024-11-02", 7)])
+    @patch("market_history._dates", return_value=[(FIRST, 7)])
+    @patch("market_history.TEAMS", {"ATL", "DAL"})
+    def test_cutoff_excludes_tuesday_for_both_sides(self, dates, origins):
+        games = [dict(fixture(), date=d) for d in (FIRST, "2026-11-10")]
+        rows = _replay(self.past, games, self.boxes, {}, {}, tuesday=True)
+        for r in rows:
+            self.assertEqual(r["cut"]["Paired"], r["today"])
+            self.assertEqual(2 * r["cut"]["actual"], r["actual"])
+            self.assertEqual(r["cut"]["date"], "2026-11-10")

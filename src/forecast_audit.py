@@ -1,35 +1,83 @@
 """Reproduce the risk diagnostics. No futures prices, executions or P&L."""
 from collections import Counter
+import csv
 from datetime import date, timedelta
 import json
-from math import ceil, fsum, sqrt
+from math import ceil, fsum, isfinite, sqrt
+from operator import itemgetter
 from statistics import correlation, pstdev
 
-from blend_study import INPUT_SHA, INPUTS, ROOT, archive, checked, matched
-from matchup_study import PRIOR_LEADERS, comparison, forecast_pairs
+from blend_study import INPUT_SHA, INPUTS, PLAYERS, ROOT, archive, checked, matched
+from matchup_study import PRIOR_LEADERS, comparison, forecast_pairs, opening
 
 MODELS = ("RotationSplice", "DepthSplice", "NoMovesSplice", "EqualSplice", "Paired")
 FIRST = date(2026, 11, 8)
 CUTOFF = date(2026, 12, 20)  # exclusive, including the last available result on Dec 19
+TUESDAY_SHA = "a09ac6f9cddda1f6c04df387ea1d29bf8ba0eb9b689feb2cb948ad34010bdb98"
 
 
-def calendar_starts(days, *, rolling=False):
+def calendar_starts(days, *, rolling=False, first=FIRST):
     """Advance on the calendar even if a whole issue or slate is missing."""
     horizon = int(days)
-    return [(FIRST + timedelta(days=i)).isoformat()
-            for i in range(0, (CUTOFF - FIRST).days - horizon + 1, 1 if rolling else horizon)]
+    return [(first + timedelta(days=i)).isoformat()
+            for i in range(0, (CUTOFF - first).days - horizon + 1, 1 if rolling else horizon)]
 
 
-def scores(rows):
+def scores(rows, models=MODELS):
     if not rows:
         return None
     result = {}
-    for name in MODELS:
+    for name in models:
         errors = sorted(abs(r["forecasts"][name] - r["actual"]) for r in rows)
         n = len(errors)
         result[name] = dict(rmse=sqrt(fsum(x*x for x in errors)/n), mae=fsum(errors)/n,
                             p95=errors[ceil(.95*n)-1], worst=errors[-1])
     return result
+
+
+def tuesday_rows(eligible, sample, cuts):
+    """Compare full-window and shortened forecasts against the same pre-Tuesday total."""
+    key = itemgetter("game_id", "days", "team")
+    indexed = {key(r): r for r in cuts}
+    if len(indexed) != len(cuts) or len(cuts) != len(eligible):
+        raise ValueError("Expected one Tuesday total per team opener")
+    paired = {key(r): r for r in sample}
+    rows = []
+    for r in eligible:
+        cut = indexed.pop(key(r), None)
+        end = date.fromisoformat(r["start"]) + timedelta(days=int(r["days"]))
+        stop = end - timedelta(days=(end.weekday()-1) % 7)
+        if not cut or cut["date"] != stop.isoformat():
+            raise ValueError("Wrong Tuesday total or date")
+        totals = {p: float(cut[p]) for p in (*PLAYERS, "Paired")}
+        if not all(map(isfinite, totals.values())):
+            raise ValueError("Nonfinite Tuesday forecast")
+        if stop == end and (int(cut["actual"]) != int(r["actual"]) or
+                            any(totals[p] != float(r[p]) for p in totals)):
+            raise ValueError("Tuesday endpoint changed the original window")
+        uncut = float(r["Paired"])
+        frozen = equal = totals["Paired"]
+        if r["Market"]:
+            row = paired[key(r)]
+            leader = PRIOR_LEADERS[r["days"]]
+            uncut = row["forecasts"][leader]
+            today = opening(row)
+            later = {p: totals[p] - today[p] for p in PLAYERS}
+            frozen = today["Market"] + later[leader.removesuffix("Splice")]
+            equal = today["Market"] + fsum(later.values()) / len(later)
+        rows.append(dict(start=r["start"], missing=not r["Market"], actual=int(cut["actual"]),
+                         forecasts=dict(Uncut=uncut, Frozen=frozen, EqualSplice=equal,
+                                        Paired=totals["Paired"], Flat=0)))
+    return rows
+
+
+def tuesday_scores(rows, starts):
+    subset = [r for r in rows if r["start"] in starts]
+    missing = sum(r["missing"] for r in subset)//2
+    flips = sum(r["forecasts"]["Uncut"] * r["forecasts"]["Frozen"] < 0 for r in subset)
+    return dict(starts=len(starts), eligible=len(subset)//2, games=len(subset)//2-missing,
+                missing=missing, flips=flips,
+                scores=scores(subset, ("Uncut", "Frozen", "EqualSplice", "Paired", "Flat")))
 
 
 def coverage(eligible, sample, starts):
@@ -82,6 +130,8 @@ def diagnostics(eligible, sample):
     frozen = PRIOR_LEADERS[days]
     rolling = calendar_starts(days, rolling=True)
     fixed = calendar_starts(days)
+    cuts = csv.DictReader(checked((ROOT / "data/tuesday.csv").read_bytes(), TUESDAY_SHA))
+    tuesday = tuesday_rows(eligible, sample, [r for r in cuts if r["days"] == days])
     teams = sorted({r["team"] for r in sample})
     weeks = [set(rolling[i:i+7]) for i in range(len(rolling)-6)]
     # Removing both sides retains whole opening games. A team may still appear
@@ -90,12 +140,16 @@ def diagnostics(eligible, sample):
     by_week = ([r for r in sample if r["start"] not in week] for week in weeks)
     # December excludes the Market calibration starts. Dec 6 also clears
     # the known semifinal lookahead, but every historical outcome was inspected.
+    cohorts = dict(all=rolling, calendar=fixed,
+                   postCup=[s for s in rolling if s >= "2026-12-06"],
+                   postCupCalendar=[s for s in fixed if s >= "2026-12-06"])
+    # Match the Dec 21 weekday. At seven days this cut keeps only Monday's opener.
+    monday = calendar_starts(days, first=date(2026, 11, 9))
     return dict(frozen=frozen, uninspectedStarts=0,
-                all=coverage(eligible, sample, rolling),
-                calendar=coverage(eligible, sample, fixed),
+                **{name: coverage(eligible, sample, starts) for name, starts in cohorts.items()},
                 postCalibration=coverage(eligible, sample, [s for s in rolling if s >= "2026-12-01"]),
-                postCup=coverage(eligible, sample, [s for s in rolling if s >= "2026-12-06"]),
-                postCupCalendar=coverage(eligible, sample, [s for s in fixed if s >= "2026-12-06"]),
+                tuesday={name: tuesday_scores(tuesday, starts)
+                         for name, starts in dict(cohorts, monday=monday).items()},
                 leaveTeamOut=omissions(by_team, frozen), leaveWeekOut=omissions(by_week, frozen),
                 risk=audit(sample, [r for r in eligible if not r["Market"]]))
 

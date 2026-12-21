@@ -1,10 +1,26 @@
 import unittest
 
-from forecast_audit import calendar_starts, coverage, run
+from forecast_audit import calendar_starts, coverage, run, tuesday_rows
 from optimized_study import evaluate
 
 
 class ForecastAuditTests(unittest.TestCase):
+    def test_tuesday_keeps_market_once_and_falls_back_on_missing_openers(self):
+        row = dict(game_id="1", team="A", start="2026-11-08", days="7", Market="22", Paired="20")
+        opening = dict(row, forecasts=dict(Market=22, Paired=20, RotationSplice=-12),
+                       today=dict(PairedToday=5, RotationToday=1, DepthToday=2, NoMovesToday=3))
+        cut = dict(row, date="2026-11-10", actual="10", Paired="6", Rotation="4",
+                   Depth="2", NoMoves="12")
+        result, = tuesday_rows([row], [opening], [cut])
+        self.assertEqual(result["actual"], 10)
+        self.assertEqual(result["forecasts"], dict(Uncut=-12, Frozen=10, EqualSplice=11, Paired=6, Flat=0))
+        missing, = tuesday_rows([dict(row, Market="")], [], [cut])
+        self.assertEqual(missing["forecasts"], dict(Uncut=20, Frozen=6, EqualSplice=6, Paired=6, Flat=0))
+        for invalid in ([], [cut, cut], [dict(cut, team="B")], [dict(cut, date="2026-11-17")],
+                        [dict(cut, Rotation="nan")]):
+            with self.assertRaises(ValueError):
+                tuesday_rows([row], [opening], invalid)
+
     def test_calendar_never_slides_to_a_later_match(self):
         self.assertEqual(calendar_starts("7"), [
             "2026-11-08", "2026-11-15", "2026-11-22", "2026-11-29",
@@ -33,6 +49,22 @@ class ForecastAuditTests(unittest.TestCase):
             self.assertEqual((full["starts"], full["games"], full["eligible"]),
                              (36, 184, 230) if weekly else (15, 86, 109))
             self.assertEqual(full["missing"], full["eligible"] - full["games"])
+            cuts = audit["tuesday"]
+            for name, flips in zip(("all", "calendar", "postCup", "postCupCalendar"),
+                                   (52, 13, 13, 2) if weekly else (4, 0, 0, 0)):
+                subset = cuts[name]
+                self.assertEqual(subset["flips"], flips)
+                for field in ("starts", "eligible", "games", "missing"):
+                    self.assertEqual(subset[field], audit[name][field])
+                self.assertEqual(subset["scores"] is None, not subset["eligible"])
+            monday = cuts["monday"]
+            self.assertEqual((monday["starts"], monday["eligible"], monday["games"], monday["flips"]),
+                             (5, 37, 32, 15) if weekly else (1, 8, 6, 1))
+            scores = monday["scores"]
+            # A weekly Monday issue reaches Tuesday before any later games.
+            self.assertEqual(scores["Frozen"] == scores["EqualSplice"], weekly)
+            self.assertAlmostEqual(scores["Frozen"]["rmse"], 98.877671 if weekly else 362.361909, places=6)
+            self.assertAlmostEqual(scores["Uncut"]["rmse"], 135.892232 if weekly else 415.812437, places=6)
             self.assertEqual(set(full["matched"]), {"RotationSplice", "DepthSplice",
                                                       "NoMovesSplice", "EqualSplice", "Paired"})
             for model, scores in full["matched"].items():

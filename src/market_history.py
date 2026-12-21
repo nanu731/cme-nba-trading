@@ -96,7 +96,7 @@ def _combine(row, rows):
         row["Persistence" + suffix] = row[model] if gap * prior > 0 else (row[model] + row["Paired"]) / 2
 
 
-def _replay(past, season, boxes, reports, changes, *, today_models=()):
+def _replay(past, season, boxes, reports, changes, *, today_models=(), tuesday=False):
     opening = season[0]["date"]
     book, training, minutes = _train(past, boxes, reports, changes, opening)
     events = timeline(season, {})
@@ -135,12 +135,19 @@ def _replay(past, season, boxes, reports, changes, *, today_models=()):
                 i, = [i for i in idx if sides[i]["date"] == start]
                 row["opp"] = sides[i]["opp"]
                 row.update({m + "Today": float(estimates[m][i]) for m in today_models})
+            if tuesday and today is not None:
+                # Last Tuesday at or before the endpoint. Keep the original model fit.
+                stop = _shift(end, -((date.fromisoformat(end).weekday() - 1) % 7))
+                keep = [i for i in idx if sides[i]["date"] < stop]
+                row["cut"] = dict(date=stop, actual=int(actual[keep].sum()),
+                                  Paired=sum(f["Paired"] for f in control["fixtures"] if f["date"] < stop),
+                                  **{m: float(estimates[m][keep].sum()) for m in ("Rotation", "Depth", "NoMoves")})
             _combine(row, rows)
             rows[start, days, team] = row
     return [r for r in rows.values() if r["start"] >= FIRST]
 
 
-def history(*, today_models=()):
+def history(*, today_models=(), tuesday=False):
     """All 30 teams at every closed origin, conditional on the realized schedule."""
     folder = ROOT / "private/records" / CUTOFF
     checked(folder / "audit.json", AUDIT_SHA)
@@ -148,7 +155,7 @@ def history(*, today_models=()):
     season = frozen_season(folder, issued)
     if any((g["date"] < CUTOFF) != (g[k] is not None) for g in season for k in ("h", "a")):
         raise ValueError("Incomplete season at cutoff")
-    return _replay(daily.previous_seasons(), season, *training_inputs(), today_models=today_models)
+    return _replay(daily.previous_seasons(), season, *training_inputs(), today_models=today_models, tuesday=tuesday)
 
 
 def training_inputs():
@@ -158,3 +165,25 @@ def training_inputs():
     changes = {kind: csv.DictReader(checked("data/" + name, SOURCES[name]).decode().splitlines())
                for kind, name in (("trade", "trades.csv"), ("signing", "signings.csv"), ("opening", "opening.csv"))}
     return boxes, reports, changes
+
+
+def tuesday_rows():
+    """Rebuild the cutoff archive from the private captures without publishing raw books."""
+    from blend_study import archive
+    rows = {(r["start"], str(r["days"]), r["team"]): r for r in history(tuesday=True) if r["today"] is not None}
+    for ref in archive():
+        r = rows.pop((ref["start"], ref["days"], ref["team"]))
+        if r["actual"] != int(ref["actual"]) or any(abs(r[k] - float(ref[k])) > 1e-8
+                                                  for k in ("Paired", "Rotation", "Depth", "NoMoves")):
+            raise ValueError("Original forecast changed")
+        yield [ref[k] for k in ("game_id", "days", "team")] + [
+            f"{v:.8f}" if isinstance(v, float) else v for v in r["cut"].values()]
+    if rows:
+        raise ValueError("Unmatched calendar rows")
+
+
+if __name__ == "__main__":
+    import sys
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow("game_id days team date actual Paired Rotation Depth NoMoves".split())
+    writer.writerows(tuesday_rows())
