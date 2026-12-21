@@ -182,7 +182,7 @@ test('the scheduled morning seal feeds the pregame comparison without exposing t
       assert.equal(Object.keys(saved.windows[n]).length,30)
       const {teams}=report.market.windows[n]
       for(const code of [home,away]){
-        assert.equal(Object.keys(teams[code].blends).length,12)
+        assert.equal(Object.keys(teams[code].blends).length,15)
         assert.equal(teams[code].blends.Depth,saved.windows[n][code].Depth)
       }
     }

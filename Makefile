@@ -10,3 +10,4 @@ verify: test
 	$(PYTHON) src/reproduce.py
 	node scripts/market_replay.mjs
 	$(PYTHON) src/blend_study.py
+	$(PYTHON) src/matchup_study.py
