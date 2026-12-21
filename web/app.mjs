@@ -33,7 +33,7 @@ const paper = $('#scenario')
 const form = $('#quote')
 const search = $('.search input')
 let data, issued, daily, comparisons, team, sort = 'estimate', direction = -1, panel = 'games'
-let rotation, depth, playerIssue, forwardScores, marketHistory, blendHistory
+let rotation, depth, playerIssue, forwardScores, marketHistory, blendHistory, matchupHistory
 let days = new URLSearchParams(location.search).get('forecast')==='28'?28:7
 let lastScenario
 let compareDaily=false
@@ -288,14 +288,23 @@ const replayModels=[...morningModels,'Flat','Form','Adjusted','Drift','NoReports
   'Selected','Half','Depth','NoMoves','NoHealth','Roster','Blend','RotationSilent','PersistenceSilent']
 const playerModels=['Rotation','Depth','NoMoves']
 const combos=playerModels.flatMap(m=>[m+'Half',m+'Splice'])
-const blendModels=['Market','Paired','Persistence',...playerModels,...combos]
-const modelLabel=m=>combos.includes(m)?m.replace('Half',' 50/50').replace('Splice',' splice'):m
-const blendGuide='We combine Market with Rotation, Depth and NoMoves. <strong>50/50</strong> averages the two full forecasts. '+
-  '<strong>Splice</strong> uses Market for today’s game and the player model for every later game.'
+const inputs=['Market',...playerModels]
+const additions=['Matchup','Fixed','EqualSplice']
+const blendModels=['Market','Paired','Persistence',...playerModels,...combos,...additions]
+const priorModels=[...replayModels,...combos]
+const modelLabel=m=>({Fixed:'Fixed 75%',EqualSplice:'Equal splice'}[m]??
+  (combos.includes(m)?m.replace('Half',' 50/50').replace('Splice',' splice'):m))
+const blendGuide='<strong>50/50</strong> averages the two full forecasts. <strong>Splice</strong> uses Market for the first game and a player model for the rest.'
+const matchupGuide='Matchup gives Market more say when the odds favor one team strongly. The player models closest to Market get more of what’s left. For later games, all three player models get an equal say.'
 const count=v=>Number.isSafeInteger(v)&&v>=0
 function validScores(scores,required=marketModels){
   return Object.keys(scores??{}).length===required.length && required.every(m=>
     [scores[m]?.rmse,scores[m]?.mae].every(v=>Number.isFinite(v)&&v>=0))
+}
+
+function validWeights(w){
+  return inputs.every(m=>Number.isFinite(w?.[m]) && w[m]>=0 && w[m]<=1) &&
+    w.Market>=.5 && Math.abs(inputs.reduce((sum,m)=>sum+w[m],0)-1)<1e-8
 }
 
 function rank(scores,m){
@@ -304,77 +313,96 @@ function rank(scores,m){
 
 function rankedScores(scores,showRank=false){
   return table([...(showRank?['Rank']:[]),'Model','RMSE','MAE'],Object.entries(scores).sort((a,b)=>a[1].rmse-b[1].rmse)
-    .map(([m,s])=>[...(showRank?[rank(scores,m)]:[]),combos.includes(m)?'<strong>'+modelLabel(m)+'</strong>':m,
+    .map(([m,s])=>[...(showRank?[rank(scores,m)]:[]),m==='Matchup'?'<strong class="matchLabel">Matchup</strong>':modelLabel(m),
       s.rmse.toFixed(2),s.mae.toFixed(2)]))
 }
 
-function matchedReplay(original){
-  const b=blendHistory?.[days]
-  const complete=(s,ref)=>count(s?.games) && count(s.dates) && s.dates>0 && s.dates<=s.games &&
-    count(s.eligible) && s.games<=s.eligible && validScores(s.models,[...replayModels,...combos]) &&
+// A partial publication must not mix ranks from different samples.
+function matchedReplay(s,ref,required){
+  return count(s?.games) && count(s.dates) && s.dates>0 && s.dates<=s.games &&
+    count(s.eligible) && s.games<=s.eligible && validScores(s.models,required) &&
     (!ref || (s.games===ref.games && s.eligible===ref.eligible && s.dates===ref.dates &&
-      replayModels.every(m=>['rmse','mae'].every(k=>Math.abs(s.models[m][k]-ref.models[m][k])<1e-6))))
-  if(!complete(b,original) || (days===7 && (!complete(b.december,original.december) || !complete(b.november) ||
-      b.november.dates+b.december.dates>b.dates || b.november.games+b.december.games>b.games)))return
-  return b
+      Object.keys(ref.models).every(m=>['rmse','mae'].every(k=>Math.abs(s.models[m][k]-ref.models[m][k])<1e-6))))
+}
+
+function verifiedStudy(study,ref,required){
+  const s=study?.[days]
+  if(!ref || !matchedReplay(s,ref,required))return
+  if(days===7 && (!matchedReplay(s.december,ref.december,required) ||
+     !matchedReplay(s.november,ref.november,required) || s.november.dates+s.december.dates>s.dates ||
+     s.november.games+s.december.games>s.games))return
+  return s
 }
 
 function bestModel(s,models){
   return models.reduce((a,b)=>s.models[a].rmse<=s.models[b].rmse?a:b)
 }
 
-function blendSummary(s){
-  const combo=bestModel(s,combos),prior=bestModel(s,replayModels),wins=s.leaveOneOut?.[combo]
-  const weeks=s.leaveWeekOut
-  const trials=combos.every(m=>count(weeks?.[m]))?combos.reduce((sum,m)=>sum+weeks[m],0):0
-  return '<p><strong>'+modelLabel(combo)+' ranked '+rank(s.models,combo)+' of 28</strong> with RMSE of '+
-    s.models[combo].rmse.toFixed(2)+' points. '+prior+' led the original 22 with '+s.models[prior].rmse.toFixed(2)+'.</p>'+
-    (count(wins)&&wins<=s.dates?'<p>When we dropped one start date at a time, '+modelLabel(combo)+
-      ' led the six combinations in '+wins+' of '+s.dates+' checks. '+
-      (trials?'When we dropped seven consecutive start dates at a time, it led in '+weeks[combo]+' of '+trials+
-        ' checks. Those checks overlap.':'')+'</p>':'')
+function weightExample(example){
+  if(!validWeights(example?.weights) || !Array.isArray(example.teams) || example.teams.length!==2 ||
+    !example.teams.every(t=>Object.hasOwn(names,t)) || example.teams[0]===example.teams[1] ||
+    !Number.isFinite(day(example.start)) || !Array.isArray(example.estimates) ||
+    example.estimates.length!==2 || !example.estimates.every(Number.isFinite))return '<p>Example unavailable.</p>'
+  const {weights,teams,estimates,start}=example
+  const bars=inputs.map((m,i)=>'<rect x="0" y="'+(i*10)+'" width="'+(100*weights[m])+'" height="6" rx="1"/>')
+  return '<section id="matchupWeights"><h3>First-game weights <span>'+label(day(start),true)+'</span></h3>'+
+    '<div class="weightTeams">'+teams.map((t,i)=>'<div>'+club(t)+'<b>'+signed(estimates[i])+'</b></div>').join('')+'</div>'+
+    '<p>Forecast change over '+days+' days in index points. Both teams get the same first-game weights, shown rounded.</p>'+
+    '<div class="weights"><div>'+inputs.map(m=>'<span>'+m+'</span>').join('')+'</div>'+
+    '<svg aria-hidden="true" viewBox="0 -2 100 40" preserveAspectRatio="none">'+bars.join('')+'</svg>'+
+    '<div>'+inputs.map(m=>'<b>'+pct(weights[m])+'</b>').join('')+'</div></div></section>'
 }
 
-function weeklySplit(b){
-  const early=bestModel(b.november,combos),later=bestModel(b.december,combos)
-  const scores=b.december.models
-  return modelLabel(early)+' led the six combinations through November 24. On December starts its RMSE was '+
-    scores[early].rmse.toFixed(2)+' points, versus '+scores.Market.rmse.toFixed(2)+' for Market. '+
-    (early===later?'It stayed in front.':modelLabel(later)+' led the six with '+scores[later].rmse.toFixed(2)+'.')
+function matchupSummary(s){
+  const leader=bestModel(s,priorModels),m=s.models
+  const ordered=Object.keys(m).sort((a,b)=>m[a].rmse-m[b].rmse)
+  return '<section id="matchupSummary" aria-live="polite"><p class="kicker">'+days+' days · Exploratory replay</p>'+
+    '<h2>'+modelLabel(ordered[0])+' led. Matchup ranked '+rank(m,'Matchup')+' of '+ordered.length+'.</h2>'+
+    '<p>RMSE in index points · Lower is better</p>'+
+    '<dl class="scoreLine">'+[leader,'Matchup','Fixed'].map(k=>'<div><dt>'+modelLabel(k)+'</dt><dd>'+
+      m[k].rmse.toFixed(2)+'</dd></div>').join('')+'</dl>'+
+    '<p><strong>'+modelLabel(ordered[1])+'</strong> came second at '+m[ordered[1]].rmse.toFixed(2)+'. '+
+    'Matchup changes the weight of the odds for each opening game. Fixed 75% keeps it at three quarters.</p></section>'
 }
 
 function marketPanel(){
-  const r=marketHistory?.[days],dec=r?.december
-  const complete=s=>count(s?.games) && count(s.dates) && s.dates>0 && s.dates<=s.games &&
-    count(s.eligible) && s.games<=s.eligible && validScores(s.models,replayModels)
-  if(!complete(r) ||
-     (days===7 && (!complete(dec) || dec.games>r.games || dec.dates>r.dates)) ||
-     (days===28 && dec!==null))
+  const r=marketHistory?.[days]
+  if(!matchedReplay(r,null,replayModels) || (days===7 && (!matchedReplay(r.december,null,replayModels) ||
+     r.december.games>r.games || r.december.dates>r.dates)) || (days===28 && r.december!==null))
     return '<div class="paper wide"><div><h2>Market replay unavailable</h2><p><a href="/research.html#market">How the comparison works</a></p></div></div>'
-  const b=matchedReplay(r)
-  const comparison=s=>'Market ranked '+rank(s.models,'Market')+' of '+Object.keys(s.models).length+' rows by RMSE. '+
-    'Market '+s.models.Market.rmse.toFixed(2)+' · Paired '+s.models.Paired.rmse.toFixed(2)+' points.'
-  const subset=(title,s)=>'<details class="wide"><summary>'+title+' · '+2*s.games+' team forecasts</summary>'+
-    '<p>'+s.games+' of '+s.eligible+' games across '+s.dates+' start dates. '+comparison(s)+'</p>'+
-    (b?blendSummary(s):'')+rankedScores(s.models,true)+'</details>'
-  return '<div class="paper wide" id="marketReplay"><div><p class="kicker">Exploratory replay · 2026–27</p>'+
-    '<h2>Do odds and player forecasts work better together over '+days+' days?</h2>'+
-    (b?blendSummary(b)+'<p>'+blendGuide+'</p>':'<p>Combined replay unavailable. Showing the original comparison.</p>')+
-    '<p>'+comparison(b??r)+' Lower is better. RMSE gives big misses extra weight. MAE is the average absolute miss.</p>'+
-    '<p>We matched <strong>'+r.games+' of '+r.eligible+' games</strong> across '+r.dates+' start dates. Each game gives us two team forecasts, '+2*r.games+' in all. Overlapping windows reuse games.</p>'+
-    '<p>Market uses DraftKings win chances for the game on day one. DARKO uses a player model. Mix averages the two chances. All three keep Paired for later games.</p>'+
-    '<p>Pregame forecasts use later information. Some rows repeat the same forecast. Depth and NoMoves rely on past appearances because roster records were incomplete.</p>'+
-    '<p>We chose the scale using November results and had already seen these games before testing combinations. '+
-    (dec?(b?weeklySplit(b):'For December starts, '+comparison(dec)):
-      'No full 28-day window starting in December had closed by the cutoff.')+'</p>'+
-    '<p><a href="/research.html#market">How the replay works</a> · <a href="#forward">Follow new games</a></p></div>'+
+  const b=verifiedStudy(blendHistory,r,priorModels)
+  const result=verifiedStudy(matchupHistory,b,[...priorModels,...additions])
+  const report=result??b??r,dec=report.december
+  const subset=(title,s)=>'<details class="wide period"><summary>'+title+' · '+2*s.games+' team forecasts</summary>'+
+    '<p>'+s.games+' of '+s.eligible+' games across '+s.dates+' start dates.</p>'+rankedScores(s.models,true)+'</details>'
+  const check=result?.leaveWeekOut
+  const sensitivity=count(check?.checks) && check.checks>0 && [check.beatLeader,check.beatFixed].every(v=>count(v)&&v<=check.checks)?
+    '<p>We left out seven consecutive start dates at a time. Matchup beat '+modelLabel(bestModel(result,priorModels))+
+    ' in '+check.beatLeader+' of '+check.checks+' checks and Fixed 75% in '+check.beatFixed+'. These checks overlap.</p>':''
+  return '<div class="paper wide" id="marketReplay"><div class="comparison">'+
+    (result?matchupSummary(result):'<h2>'+(b?'Matchup replay unavailable':'Combined replay unavailable')+'</h2><p>Showing the last verified comparison.</p>')+
+    '<p><strong>'+r.games+' of '+r.eligible+' games</strong> had saved odds and a DARKO forecast. Both teams count. The '+r.dates+' start dates have overlapping windows.</p>'+
+    '<p>'+(dec?'On December starts, '+modelLabel(bestModel(dec,Object.keys(dec.models)))+' led'+
+      (result?' and Matchup scored '+dec.models.Matchup.rmse.toFixed(2)+' RMSE':'')+'.':
+      'No full 28-day window starting in December had closed. All starts fell in November, the month used to set Market’s scale.')+'</p>'+
+    '<p><a href="#forward">Follow new games</a> · <a href="/research.html#market">How the replay works</a></p>'+
+    (result?weightExample(result.example):'')+'</div>'+
     '<div class="scroll" id="marketRanks" role="region" tabindex="0" aria-label="All matched forecasts, lowest RMSE first">'+
-    rankedScores((b??r).models,true)+'</div>'+
-    (dec?subset('December starts only',b?.december??dec):'')+
-    (b && days===7?subset('Starts through November 24',b.november):'')+'</div>'
+    '<h3>Forecast errors <span>Scroll for all '+Object.keys(report.models).length+' rows</span></h3>'+
+    rankedScores(report.models,true)+'</div>'+
+    '<details class="wide"><summary>How the models work and how stable the results were</summary>'+
+    '<p>RMSE gives big misses more weight. MAE is the average absolute miss. Both use index points.</p>'+
+    (result?'<p>'+matchupGuide+' Equal splice gives Market the entire opener and averages the player models for later games.</p>':'')+
+    '<p>'+blendGuide+' Market uses DraftKings win chances, DARKO uses player projections and Mix averages the two chances.</p>'+
+    '<p>Market sees later information. November results helped set its scale. We saw the outcomes before choosing these rules. Some rows repeat forecasts. Daily and Scanner still use Paired.</p>'+
+    sensitivity+'</details>'+
+    (dec?subset('December starts only',dec):'')+
+    (b && days===7?subset('Starts through November 24',report.november):'')+'</div>'
 }
 
 function backtest() {
+  // Keep the reader’s position in the rankings and open comparisons on return.
+  if($('#backtest').dataset.window===String(days))return
   const r=data.reports[days]
   const selected=r.models.find(m=>m.name===r.selected),flat=r.models.find(m=>m.name==='Flat')
   $('#backtest').innerHTML=marketPanel()+depthPanel(r)+rotationPanel(r)+'<div class="paper" id="originalModels"><div><h2>Original forecast errors in points</h2>'+
@@ -391,6 +419,7 @@ function backtest() {
     '<p>We used corrected game stats and the schedule as it actually played out. Cup matchups and postponements may have been unknown at the time. Game forecasts exclude playoffs and title awards.</p>'+
     '<p><a href="/research.html">Read the evidence and limits</a></p></div></div>'
   $('#originalModels tbody').rows[r.models.indexOf(selected)].className='highlight'
+  $('#backtest').dataset.window=String(days)
 }
 
 const stamp=at=>typeof at==='string' && Number.isFinite(Date.parse(at))?
@@ -398,18 +427,25 @@ const stamp=at=>typeof at==='string' && Number.isFinite(Date.parse(at))?
 
 function blendPanel(w,rows){
   const b=w.blends,teams=rows.filter(([,r])=>r.blends!=null)
-  const intro='<div class="ahead"><h3>Market with player models</h3><p>'+blendGuide+'</p>'
+  const intro='<div class="ahead"><h3>Does weighting each matchup help?</h3><p>'+matchupGuide+'</p>'
   if(!count(b?.scored) || b.scored%2 || b.scored>w.matched ||
      (b.scored?!validScores(b.results,blendModels):b.results!==null) ||
-     !teams.every(([,r])=>w.teams[r.opp].blends && r.blends.Market===r.Market && r.blends.Paired===r.Paired &&
+     !teams.every(([,r])=>validWeights(r.weights) && inputs.every(k=>r.weights[k]===w.teams[r.opp].weights?.[k]) &&
+       w.teams[r.opp].blends && r.blends.Market===r.Market && r.blends.Paired===r.Paired &&
        blendModels.every(m=>Number.isFinite(r.blends[m]))))
     return intro+'<p>Combined comparison unavailable. Reload to check again.</p></div>'
+  const pairs=teams.filter(([code,r])=>code<r.opp)
+  const live=pairs.length?'<div class="ahead"><h3>Today’s first-game weights</h3>'+
+    '<p>Both teams share the same split. The last two columns show the '+days+'-day Matchup forecasts in index points. Scroll across for both estimates.</p></div>'+
+    '<div id="liveWeights" class="scroll" role="region" tabindex="0" aria-label="Matchup weights and team forecasts">'+
+    table(['Team A','Team B',...inputs,'A · pts','B · pts'],pairs.map(([code,r])=>
+      [club(code),club(r.opp),...inputs.map(m=>pct(r.weights[m])),signed(r.blends.Matchup),signed(w.teams[r.opp].blends.Matchup)]))+'</div>':''
   return intro+'<p>'+b.scored+' matched team forecasts scored. '+
     (b.scored?'Compare errors within this table.':'Waiting for verified results.')+
     ' We need both teams and all models. Pregame odds arrive later than the morning forecasts. Overlapping windows share games.</p></div>'+
-    (b.scored?'<div id="blendScores">'+rankedScores(b.results,true)+'</div>':'')+
+    live+(b.scored?'<div id="blendScores">'+rankedScores(b.results,true)+'</div>':'')+
     (teams.length?'<details id="blendTeams"><summary>Today’s combined forecasts · '+teams.length+' teams</summary>'+
-      '<div class="scroll" role="region" tabindex="0" aria-label="Combined forecasts in index points">'+
+      '<p class="ahead">'+blendGuide+'</p><div class="scroll" role="region" tabindex="0" aria-label="Combined forecasts in index points">'+
       table(['Team','Player model','Player alone','Market','50/50','Splice'],teams.flatMap(([code,r])=>
         playerModels.map(m=>[club(code),m,...[m,'Market',m+'Half',m+'Splice'].map(k=>signed(r.blends[k]))])))+
       '</div></details>':'<p class="ahead">No combined forecasts for this start date.</p>')
@@ -420,7 +456,9 @@ function pregamePanel(trial){
   const intro='<div class="ahead"><h2>Market · '+days+' days</h2>'+
     '<p>About 45 minutes before tipoff, we check for DraftKings odds and a DARKO player forecast saved 50–60 minutes before the game. '+
     'Only today’s game changes. Mix averages the two win chances. <a href="/research.html#market">How we get index points</a></p>'
-  if(trial?.pending===true)return intro+'<p>'+blendGuide+'</p><p>Waiting for the first pregame check. No forecasts scored yet.</p></div>'
+  if(trial?.pending===true)return '<div class="ahead"><p class="kicker">Matchup · '+days+' days</p><h2>Waiting for the first pregame check</h2>'+
+    '<p>We check for saved odds about 45 minutes before tipoff. When both teams have complete forecasts, their weights will appear here.</p>'+
+    '<p>Scoring starts after the full '+days+' days and verified results. <a href="#backtest">See how Matchup did on past games</a></p></div>'
   const rows=Object.entries(w?.teams??{})
   const valid=([code,r])=>Object.hasOwn(names,code) && Object.hasOwn(names,r?.opp) && code!==r.opp &&
     w.teams[r.opp]?.opp===code && w.teams[r.opp].at===r.at && stamp(r.at)!=='—' && eastern.format(new Date(r.at))===trial.start &&
@@ -432,7 +470,7 @@ function pregamePanel(trial){
      (w.due===null?rows.length:day(w.due)!==day(trial.start)+days) ||
      (w.scored && !validScores(w.results)) || (w.matched && !validScores(w.common,morningModels)))
     return intro+'<p>Pregame comparison unavailable. Reload to check again.</p></div>'
-  const today=rows.length?'<div class="scroll" role="region" tabindex="0" aria-label="Pregame forecasts in index points">'+
+  const today=rows.length?'<div id="pregameRows" class="scroll" role="region" tabindex="0" aria-label="Pregame forecasts in index points">'+
     table(['Team','Opponent','Saved',...marketModels],rows.map(([code,r])=>
       [club(code),club(r.opp),stamp(r.at),...marketModels.map(k=>signed(r[k]))]))+'</div>':''
   return intro+'<p>'+label(day(trial.start),true)+' · '+m.checked+' of '+m.scheduled+' games processed, including failed checks and late attempts. '+
@@ -946,13 +984,14 @@ async function snapshot(name){
 async function load(){
   try {
     loadStatus()
-    const [study,rows,issue,forward,history,players,rosters,market,blends]=await Promise.all(
-      ['study.json','comparisons.json','daily.json','issued.json','rotation.json','rotation-forward.json','depth.json','market.json','blends.json'].map(snapshot))
+    const [study,rows,issue,forward,history,players,rosters,market,blends,matchups]=await Promise.all(
+      ['study.json','comparisons.json','daily.json','issued.json','rotation.json','rotation-forward.json','depth.json','market.json','blends.json','matchup.json'].map(snapshot))
     data=study
     rotation=history
     depth=rosters
     marketHistory=market
     blendHistory=blends
+    matchupHistory=matchups
     if (Array.isArray(rows) && rows.every(r=>r && typeof r==='object')) comparisons=rows
     try {
       if(completeDaily(issue)) daily=issue
@@ -977,6 +1016,12 @@ async function load(){
     team=data.teams.reduce((best,t)=>t[days].estimate>best[days].estimate?t:best)
     $('#desk').hidden=false
     refresh()
+    // Section hashes identify whole views. Direct entries need the shared window switch too.
+    if(['#backtest','#forward'].includes(location.hash) && performance.getEntriesByType('navigation')[0]?.type==='navigate'){
+      const top=()=>requestAnimationFrame(()=>window.scrollTo(0,0))
+      if(document.readyState==='complete')top()
+      else window.addEventListener('load',top,{once:true})
+    }
     listen()
     loadChecks().then(()=>{
       refreshScan=mountScanner(daily,checks,{club,day,label,labelISO,number,signed,usd,sign,eastern})

@@ -436,10 +436,10 @@ async function run() {
     const rotation=require('../../web/rotation.json')
     for(const n of [7,28]){
       await find('[data-days="'+n+'"]').click()
-      await find('#marketTrial > .scroll').waitFor()
+      await find('#pregameRows').waitFor()
       assert.match(await find('#marketTrial').innerText(),/2 of 3 games processed, including failed checks and late attempts. 1 with a saved pair/)
-      assert.equal(await find('#marketTrial > .scroll tbody tr').count(),2)
-      assert.deepEqual(await find('#marketTrial > .scroll tbody tr').first().locator('td').allTextContents().then(r=>r.slice(3)),
+      assert.equal(await find('#pregameRows tbody tr').count(),2)
+      assert.deepEqual(await find('#pregameRows tbody tr').first().locator('td').allTextContents().then(r=>r.slice(3)),
         ['+8','+18','+14','+16'])
       if(n===7){
         assert.deepEqual(await find('#marketTrial > table tbody tr').first().locator('td').allTextContents(),['DARKO','1.00','1.00'])

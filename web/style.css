@@ -154,7 +154,51 @@ figcaption span:last-child:before {height:9px;width:8px;border-block:2px solid #
 #backtest details table {margin-top:15px}
 #backtest .scroll {max-height:none;overflow-x:auto;padding:0}
 #marketReplay {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
-#backtest #marketRanks {max-height:600px;padding:0;border-left:1px solid var(--line)}
+#backtest #marketRanks {max-height:680px;padding:0;border-left:1px solid var(--line)}
+#marketRanks h3,#matchupWeights h3 {display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;align-items:baseline}
+#marketRanks h3 {padding:19px 22px;margin:0}
+#marketReplay h3 span {color:var(--muted);font-weight:400;font-size:.8125rem;letter-spacing:0}
+#marketReplay h2 {font-size:clamp(1.25rem,2vw,1.625rem);line-height:1.18;letter-spacing:-.035em;text-wrap:balance}
+#marketReplay .comparison {min-width:0}
+#marketReplay .kicker {color:var(--blue);font-size:.72rem;margin:0 0 9px}
+#marketReplay p {font-size:.9rem;text-wrap:pretty}
+#marketReplay p a {text-decoration:underline;text-underline-offset:3px}
+#marketReplay p a:hover {color:var(--ink)}
+#marketReplay .scoreLine {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+  margin:14px 0 10px;border-block:1px solid var(--line);padding:14px 0;align-items:end}
+.scoreLine dt {color:var(--muted);font-size:.84rem;overflow-wrap:anywhere}
+.scoreLine dd {margin:4px 0 0;font-size:clamp(1.25rem,2vw,1.6rem);font-weight:600;letter-spacing:-.04em}
+.scoreLine div:nth-child(2) :is(dt,dd) {color:var(--blue);font-weight:600}
+#matchupWeights {border-top:1px solid var(--line);margin-top:20px;padding-top:18px}
+.weightTeams {display:grid;gap:6px;font-size:.9rem}
+.weightTeams>div {display:flex;justify-content:space-between;gap:8px;align-items:center}
+.weightTeams .teamLogo {width:26px;height:26px}
+#marketReplay #matchupWeights p {font-size:.82rem;margin:8px 0 12px}
+.weights {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;font-size:.84rem}
+.weights>div {display:grid;grid-template-rows:repeat(4,1fr);align-items:center;line-height:1.76}
+.weights b {text-align:right;font-weight:500}
+.weights svg {height:100%;width:100%;fill:#63769b}
+.weights rect:first-child {fill:var(--blue)}
+#marketRanks tbody tr:has(.matchLabel),#blendScores tr:has(.matchLabel) {box-shadow:inset 3px 0 var(--blue)}
+#marketReplay summary {line-height:1.5}
+#marketReplay details {overflow-wrap:anywhere}
+#liveWeights {border-top:1px solid var(--line)}
+#liveWeights tr>:nth-child(2) {text-align:left}
+#liveWeights td:nth-last-child(-n+2) {font-weight:600}
+#marketTrial .scroll:focus-visible {outline-offset:-3px}
+#marketTrial summary:hover {text-decoration:underline}
+#marketReplay .scroll,#marketTrial .scroll {scrollbar-width:auto}
+@media(max-width:560px){
+  #marketReplay .scoreLine {font-size:.85rem}
+  #marketRanks h3 {padding:15px}
+  #marketReplay .scoreLine dt {font-size:.8rem}
+  #marketReplay .scoreLine dd {font-size:1.18rem}
+}
+@media(max-width:24em) {
+  #marketReplay .scoreLine {grid-template-columns:1fr}
+  #marketReplay .scoreLine>div {display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+  #marketReplay .scoreLine dd {margin:0}
+}
 #backtest #marketRanks table {min-width:0}
 :is(#marketReplay,#blendScores) tbody tr:first-child {background:var(--tint);font-weight:600}
 :is(#marketReplay,#blendScores,#blendTeams) tr>:nth-child(2) {text-align:left}
@@ -167,7 +211,7 @@ figcaption span:last-child:before {height:9px;width:8px;border-block:2px solid #
 #marketTrial summary {padding:16px 22px;cursor:pointer;color:var(--blue)}
 @media(max-width:850px) {
   #marketReplay {grid-template-columns:minmax(0,1fr)}
-  #backtest #marketRanks {max-height:410px;border-left:0}
+  #backtest #marketRanks {max-height:410px;border-left:0;border-top:1px solid var(--line)}
   #marketReplay :is(td,th),#marketTrial :is(td,th) {font-size:12px;padding-inline:6px;overflow-wrap:anywhere}
   #marketTrial .teamLogo:not([hidden]) + .fullName {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   #marketTrial .ahead {padding:16px}

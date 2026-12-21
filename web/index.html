@@ -81,7 +81,7 @@
       <details class="guide" data-guide="#forward" hidden>
         <summary>Why save a prediction before the games?</summary>
         <div>
-          <p><strong>Compare the timing</strong>We save the morning forecasts before the first game. Market uses later odds. To see how those odds change a player forecast, open Today’s combined forecasts when we have both teams.</p>
+          <p><strong>Compare the timing</strong>We save player forecasts in the morning. Matchup adds pregame odds later. Check the first-game weights to see how much each forecast counts.</p>
           <p><strong>Read a row</strong>Paired looks at team history. Rotation looks at who plays. Persistence averages their guesses unless Rotation is higher twice or lower twice, one forecast window apart. Then it goes with Rotation.</p>
           <p><strong>Wait for results</strong>After the games, check how far off we were. Even a perfect guess can lose money if you paid too much for the contract.</p>
         </div>
@@ -89,7 +89,7 @@
       <details class="guide" data-guide="#backtest" hidden>
         <summary>How can I tell if a forecast was useful?</summary>
         <div>
-          <p><strong>Compare the same games</strong>The first table ranks models on games with saved pregame odds. Look for 50/50 and splice to compare two ways of using those odds with player forecasts. The original study below used separate seasons to pick a model and test it. Compare errors within each table.</p>
+          <p><strong>Compare the same games</strong>Start with Matchup and Fixed 75%. Both predict the same games. Matchup changes how much it trusts the odds for each game. Fixed always gives the odds three quarters of the first game. Compare scores within each table.</p>
           <p><strong>Measure a miss</strong>If we guessed +30 and got +10, we missed by 20. MAE is how far off we were on average. RMSE counts big misses more heavily. Positive bias means we tended to guess too high.</p>
           <p><strong>Check consistency</strong>Would a different model win if you left out one week or one 28-day stretch? We call each stretch a block. Coverage tells you how often the range caught the result, regardless of whether a trade would’ve made money.</p>
         </div>
