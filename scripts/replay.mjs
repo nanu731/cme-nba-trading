@@ -103,7 +103,7 @@ export function definitions(rows) {
 }
 
 // Freeze the decision without access to the final settlement.
-function decide(f, q, d) {
+function decide(f, q, d, minimumEdgeUSD) {
   const decision = time(f.decisionAt)
   const created = time(f.createdAt)
   const cutoff = time(f.cutoffAt)
@@ -122,11 +122,12 @@ function decide(f, q, d) {
   check(f.fee > 0, 'Include positive all-in costs')
   const inputs = { size: f.size, bid: q.bid, ask: q.ask, fair: f.fair, fee: f.fee, slip: f.slip }
   const expected = price(inputs)
-  const side = expected.long > 0 ? 'long' : expected.short > 0 ? 'short' : 'flat'
+  const side = expected.long > minimumEdgeUSD ? 'long' : expected.short > minimumEdgeUSD ? 'short' : 'flat'
   return { inputs, side, expectedUSD: side === 'flat' ? 0 : expected[side] }
 }
 
-export function decisionsFor(forecasts, quotes, instruments) {
+export function decisionsFor(forecasts, quotes, instruments, minimumEdgeUSD = 0) {
+  check(Number.isFinite(minimumEdgeUSD) && minimumEdgeUSD >= 0, 'Invalid threshold')
   const listings = definitions(instruments)
   const models = index(forecasts, ['cutoffAt', 'createdAt', 'decisionAt', 'fair', 'fee', 'slip'])
   const books = index(quotes, ['quotedAt', 'receivedAt', 'executable', 'bid', 'ask', 'bidSize', 'askSize'])
@@ -140,7 +141,7 @@ export function decisionsFor(forecasts, quotes, instruments) {
     const issue = [f.team, time(f.expiry), time(f.cutoffAt), time(f.createdAt), f.source].join('/')
     check(!fairByIssue.has(issue) || fairByIssue.get(issue) === f.fair, 'Conflicting fair levels for one forecast issue')
     fairByIssue.set(issue, f.fair)
-    return { key, f, ...decide(f, books.get(key), listings.get(key)) }
+    return { key, f, ...decide(f, books.get(key), listings.get(key), minimumEdgeUSD) }
   })
 }
 
@@ -156,8 +157,77 @@ export function conflictingFinals(rows) {
   return conflicts
 }
 
-export function replay(forecasts, quotes, settlements, instruments, now = Date.now()) {
-  const decisions = decisionsFor(forecasts, quotes, instruments)
+const reference = value => typeof value === 'string' && value.trim()
+const date = value => typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(time(value + 'T00:00:00Z'))
+const money = n => Number.isFinite(n) && n >= 0 && Number.isSafeInteger(Math.round(n * 1e6)) && Math.round(n * 1e6) / 1e6 === n
+
+export function authorized(auth, now) {
+  return auth?.researchAndReplay === true && reference(auth.source) &&
+    time(auth.validFrom) <= now && now < time(auth.validUntil)
+}
+
+function validatePlan(plan, cutoff) {
+  check(reference(plan?.source) && time(plan.frozenAt) < time(cutoff) &&
+    money(plan.minimumEdgeUSD) && Number.isSafeInteger(plan.delayMs) && plan.delayMs > 0 &&
+    money(plan.capitalUSD) && money(plan.lossLimitUSD) && plan.lossLimitUSD > 0 &&
+    plan.capitalUSD >= plan.lossLimitUSD, 'Invalid or retrospective plan')
+}
+
+const basisFields = ['verified', 'through', 'cutoffAt', 'level', 'otherChange', 'gameDates', 'gameChange',
+  'gameOpponents', 'lastRegularGame', 'officialSource', 'scheduleSource', 'newsSource', 'calendarSource',
+  'costSource', 'marginSource', 'methodology', 'methodologyFrom', 'methodologyThrough', 'marginUSD',
+  'stressLossUSD', 'entryUSD', 'brokerUSD', 'settlementUSD', 'otherUSD', 'slip']
+
+export function reconcile(b, plan) {
+  index([b], basisFields)
+  validatePlan(plan, b.cutoffAt)
+  const fixing = b.expiry.slice(0, 10)
+  check(b.verified === true && [b.officialSource, b.scheduleSource, b.newsSource, b.calendarSource,
+    b.costSource, b.marginSource, b.methodology].every(reference), 'Missing reconciliation evidence')
+  check([b.methodologyFrom, b.methodologyThrough, b.lastRegularGame, b.through].every(date) &&
+    b.methodologyFrom <= fixing && fixing <= b.methodologyThrough &&
+    (fixing < '2026-12-31' || b.methodologyFrom >= '2026-12-31'), 'Unreconciled methodology')
+  check(fixing <= b.lastRegularGame && fixing > b.through && Date.parse(fixing) - Date.parse(b.through) <= 29 * 86400000 &&
+    Array.isArray(b.gameDates) && Array.isArray(b.gameOpponents) && b.gameDates.length === b.gameOpponents.length &&
+    b.gameDates.every((d, i) => date(d) && d > (b.gameDates[i-1] ?? b.through) && d < fixing &&
+      teams.has(b.gameOpponents[i]) && b.gameOpponents[i] !== b.team), 'Invalid fixture window')
+  check(Number.isSafeInteger(Math.round(b.level * 100)) && Math.round(b.level * 100) / 100 === b.level &&
+    Number.isFinite(b.otherChange) && Number.isFinite(b.gameChange) &&
+    (b.gameDates.length || b.gameChange === 0), 'Invalid starting level or changes')
+  const fees = [b.entryUSD, b.brokerUSD, b.settlementUSD, b.otherUSD]
+  check(fees.every(money) && [b.stressLossUSD, b.marginUSD].every(n => money(n) && n > 0), 'Incomplete risk or costs')
+  const fee = fees.reduce((sum, x) => sum + Math.round(x * 1e6), 0) / 1e6
+  return { fee, fair: b.level + b.otherChange + b.gameChange }
+}
+
+// Reserve full margin plus the supplied adverse loss, without credit for offsets.
+export function withinLimits(rows, plan) {
+  let losses = 0, margin = 0
+  for (const { basis, side } of rows) if (side !== 'flat') {
+    losses += Math.round(basis.stressLossUSD * 1e6)
+    margin += Math.round(basis.marginUSD * 1e6)
+  }
+  return losses <= Math.round(plan.lossLimitUSD * 1e6) && losses + margin <= Math.round(plan.capitalUSD * 1e6)
+}
+
+// A later book can only reprice the frozen side. Never search for a better snapshot.
+function delayedBook(rows, key, f, plan) {
+  try {
+    const at = time(f.decisionAt) + plan.delayMs
+    const candidates = rows.filter(r => r.product === f.product && time(r.expiry) === time(f.expiry))
+    const book = index(candidates, ['quotedAt', 'receivedAt', 'executable', 'bid', 'ask', 'bidSize', 'askSize']).get(key)
+    const quoted = time(book.quotedAt), received = time(book.receivedAt)
+    check(book.securityId === f.securityId && book.executable === true &&
+      [book.bidSize, book.askSize].every(n => Number.isSafeInteger(n) && n > 0) &&
+      time(f.decisionAt) < quoted && quoted <= received && received <= at && at - quoted <= 5000 &&
+      at < time(f.expiry) && !maintenance(quoted) && !maintenance(at), 'Missing delayed observation')
+    return book
+  } catch { return null }
+}
+
+// Arithmetic only. File-based callers must separately verify permission and reconcile the basis.
+export function replay(forecasts, quotes, settlements, instruments, now = Date.now(), plan, laterQuotes = []) {
+  const decisions = decisionsFor(forecasts, quotes, instruments, plan?.minimumEdgeUSD)
   const finals = index(settlements, ['publishedAt', 'kind', 'level'])
   check(decisions.length === finals.size, 'Unmatched settlements')
   check(!conflictingFinals(settlements).size, 'Conflicting final levels for one team fixing')
@@ -169,7 +239,20 @@ export function replay(forecasts, quotes, settlements, instruments, now = Date.n
     const published = time(s.publishedAt)
     check(time(f.expiry) <= published && published <= now, 'Early or future settlement')
     const net = overrides => side === 'flat' ? 0 : price({ ...inputs, fair: s.level, ...overrides })[side]
+    const stress = { fee: f.fee * 2, slip: Number((f.slip + 1).toFixed(6)) }
+    let laterQuote = plan ? delayedBook(laterQuotes, key, f, plan) : null
+    let delayedUSD = null, delayedStressUSD = null
+    if (laterQuote) {
+      const { bid, ask } = laterQuote
+      try {
+        price({ ...inputs, bid, ask, fair: s.level, ...stress })
+        delayedUSD = net({ bid, ask })
+        delayedStressUSD = net({ bid, ask, ...stress })
+      } catch { laterQuote = null }
+    }
     return {
+      researchOnly: true, publishedAt: s.publishedAt, delayedUSD, delayedStressUSD, laterQuote,
+      forecastError: Math.abs(f.fair - s.level), midpointError: Math.abs((inputs.bid + inputs.ask) / 2 - s.level),
       team: f.team, product: f.product, securityId: f.securityId, expiry: f.expiry, decisionAt: f.decisionAt,
       side, expectedUSD, netUSD: net(), doubleFeeUSD: net({ fee: f.fee * 2 }),
       extraTickUSD: net({ slip: Number((f.slip + 1).toFixed(6)) }),
@@ -177,12 +260,91 @@ export function replay(forecasts, quotes, settlements, instruments, now = Date.n
   })
 }
 
+export function summarize(rows) {
+  if (!rows.length || rows.some(r => !r.publishedAt ||
+    ![r.forecastError, r.midpointError].every(Number.isFinite))) return null
+  const directional = rows.filter(r => r.side !== 'flat')
+  const total = (group, field = 'netUSD') => group.reduce((s, r) => s + Math.round(r[field] * 1e7), 0)
+  const net = total(rows)
+  const worstOmission = key => {
+    const groups = Map.groupBy(rows, key)
+    if (groups.size < 2) return null
+    return (net - Math.max(...Array.from(groups.values(), group => total(group)))) / 1e7
+  }
+  let cumulative = 0, peak = 0, drawdown = 0
+  // Group chains of overlapping decisions, including common game and fixing risks.
+  const blocks = new Map()
+  let end = -Infinity, block = 0
+  for (const r of [...rows].sort((a, b) => time(a.decisionAt) - time(b.decisionAt))) {
+    if (time(r.decisionAt) > end) block++
+    end = Math.max(end, time(r.publishedAt))
+    blocks.set(r, block)
+  }
+  const releases = Map.groupBy(rows, r => time(r.publishedAt))
+  for (const at of [...releases.keys()].sort((a, b) => a - b)) {
+    cumulative += total(releases.get(at))
+    peak = Math.max(peak, cumulative)
+    drawdown = Math.max(drawdown, peak - cumulative)
+  }
+  const delayed = directional.filter(r => Number.isFinite(r.delayedStressUSD))
+  return {
+    opportunities: rows.length, directional: directional.length, delayed: delayed.length, noTradeUSD: 0,
+    perOpportunityUSD: net / 1e7 / rows.length,
+    perDirectionalUSD: directional.length ? net / 1e7 / directional.length : null,
+    delayedStressUSD: delayed.length && delayed.length === directional.length ? total(delayed, 'delayedStressUSD') / 1e7 : null,
+    forecastMAE: rows.reduce((s, r) => s + r.forecastError, 0) / rows.length,
+    midpointMAE: rows.reduce((s, r) => s + r.midpointError, 0) / rows.length,
+    maxSettledDrawdownUSD: drawdown / 1e7,
+    overlapBlocks: block, worstWithoutBlockUSD: worstOmission(r => blocks.get(r)),
+    worstWithoutTeamUSD: worstOmission(r => r.team),
+    worstWithoutWeekUSD: worstOmission(r => Math.floor((time(r.decisionAt) + 3 * 86400000) / (7 * 86400000))),
+  }
+}
+
+export function replayFiles(read, now = Date.now()) {
+  const auth = read('authorized')
+  check(authorized(auth, now), 'Missing replay permission')
+  const plan = read('protocol')
+  const forecasts = read('forecasts'), instruments = read('instruments'), quotes = read('quotes')
+  const decisions = decisionsFor(forecasts, quotes, instruments, plan?.minimumEdgeUSD)
+  const bases = index(read('basis'), basisFields)
+  check(bases.size === decisions.length && instruments.every(d => authorized(auth, time(d.receivedAt))),
+    'Unmatched basis or unauthorized instrument')
+  const levels = new Map(), methods = new Map(), schedules = new Map()
+  const eastern = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' })
+  const exposure = decisions.map(({ key, f, side }) => {
+    const basis = bases.get(key)
+    check(basis?.securityId === f.securityId && authorized(auth, time(f.cutoffAt)) &&
+      time(basis.cutoffAt) === time(f.cutoffAt), 'Unmatched or unauthorized basis')
+    const { fee, fair } = reconcile(basis, plan)
+    const start = new Date(Date.parse(basis.through) + 86400000).toISOString().slice(0, 10)
+    check(fee === f.fee && fair === f.fair && basis.slip === f.slip && start < f.expiry.slice(0, 10) &&
+      eastern.format(time(f.createdAt)) === start && eastern.format(time(f.decisionAt)) === start,
+      'Inconsistent forecast')
+    const issue = f.team + '/' + start
+    const fixing = f.team + '/' + time(f.expiry)
+    check((!levels.has(issue) || levels.get(issue) === basis.level) &&
+      (!methods.has(fixing) || methods.get(fixing) === basis.methodology), 'Conflicting basis')
+    const seal = JSON.stringify([fixing, time(f.cutoffAt), time(f.createdAt), f.source])
+    const games = JSON.stringify([basis.gameDates, basis.gameOpponents])
+    check(!schedules.has(seal) || schedules.get(seal) === games, 'Conflicting issue schedule')
+    schedules.set(seal, games)
+    levels.set(issue, basis.level)
+    methods.set(fixing, basis.methodology)
+    return { basis, side }
+  })
+  check(withinLimits(exposure, plan), 'Batch exceeds risk limits')
+  let later = []
+  try { later = read('laterQuotes') } catch (error) { if (error.code !== 'ENOENT') throw error }
+  const paper = replay(forecasts, quotes, read('settlements'), instruments, now, plan, later)
+  const analysis = summarize(paper)
+  return { researchOnly: true, contracts: paper.length, entries: analysis.directional, analysis, paper }
+}
+
 if (import.meta.main) {
   try {
     const read = name => JSON.parse(readFileSync(new URL('../private/' + name + '.json', import.meta.url), 'utf8'))
-    const paper = replay(read('forecasts'), read('quotes'), read('settlements'), read('instruments'))
-    const entries = paper.filter(r => r.side !== 'flat').length
-    console.log(JSON.stringify({ contracts: paper.length, entries, paper }, null, 2))
+    console.log(JSON.stringify(replayFiles(read), null, 2))
   } catch (error) {
     // JSON parse messages can include private record contents.
     console.error('No replay results.', error instanceof SyntaxError ? 'Invalid JSON' : error.code || error.message)

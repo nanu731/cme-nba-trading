@@ -1,9 +1,11 @@
 // Private, append-only paper decisions. No order connection or assumed fill records.
 import {
-  appendFileSync, closeSync, openSync, readFileSync, realpathSync, unlinkSync,
+  appendFileSync, closeSync, lstatSync, openSync, readFileSync, realpathSync, unlinkSync,
 } from 'node:fs'
 import { join, sep } from 'node:path'
-import { conflictingFinals, decisionsFor, definitions, replay, teams, time } from './replay.mjs'
+import { isDeepStrictEqual } from 'node:util'
+import { schedule } from '../web/pricing.mjs'
+import { authorized, conflictingFinals, decisionsFor, definitions, reconcile, replay, summarize, teams, time, withinLimits } from './replay.mjs'
 
 const dayMs = 86400000
 const iso = ms => new Date(ms).toISOString()
@@ -24,8 +26,7 @@ function input(dir, name) {
 function grant(dir, now) {
   const auth = input(dir, 'authorized')
   try {
-    if (auth?.researchAndReplay === true && typeof auth.source === 'string' && auth.source.trim()
-        && time(auth.validFrom) <= now && now < time(auth.validUntil)) {
+    if (authorized(auth, now)) {
       return { source: auth.source, validFrom: auth.validFrom, validUntil: auth.validUntil, researchAndReplay: true }
     }
   } catch { /* Missing or invalid permission dates fail closed. */ }
@@ -39,41 +40,31 @@ function matching(rows, d) {
   return found[0]
 }
 
-function forecastFor(day, d, b, now) {
+function forecastFor(day, d, b, now, plan) {
   const { start, through, issuedUtc } = day
   const origin = time(start + 'T00:00:00Z')
-  const end = date(origin + 28 * dayMs)
-  const fixing = d.lastTradeAt.slice(0, 10) // 09:00 Chicago has the same UTC calendar date.
+  const fixing = d.lastTradeAt.slice(0, 10)
   const { team, size, product, securityId } = d
-  if (b.team !== team || b.size !== size || b.securityId !== securityId || b.verified !== true ||
-      typeof b.source !== 'string' || !b.source.trim() || !Number.isFinite(b.level) ||
-      !Number.isFinite(b.otherChange) || b.through !== through || through !== date(origin - dayMs) ||
-      eastern.format(now) !== start || eastern.format(time(issuedUtc)) !== start ||
-      fixing <= start || fixing > end || (day.lastRegularGame && fixing > day.lastRegularGame)) {
+  const { fee, fair } = reconcile(b, plan)
+  if (b.team !== team || b.size !== size || b.securityId !== securityId ||
+      b.through !== through || through !== date(origin - dayMs) || b.lastRegularGame !== day.lastRegularGame ||
+      eastern.format(now) !== start || eastern.format(time(issuedUtc)) !== start) {
     throw new Error('Unverified starting level or horizon')
   }
-
-  const { fixtures, games } = day.teams.find(t => t.code === team)['28']
-  if (!Array.isArray(fixtures) || (games !== undefined && games !== fixtures.length) || fixtures.some((f, i) =>
-    date(time(f.date + 'T00:00:00Z')) !== f.date || f.date < start || f.date >= end ||
-    (i && f.date <= fixtures[i - 1].date) || !Number.isFinite(f.change))) throw new Error('Invalid fixtures')
-  const window = fixtures.filter(f => f.date < fixing)
-  if (JSON.stringify(window.map(f => f.date)) !== JSON.stringify(b.gameDates)) {
+  const window = schedule(day, fixing).find(t => t.code === team).fixtures
+  if (!isDeepStrictEqual(window.map(f => f.date), b.gameDates) ||
+      !isDeepStrictEqual(window.map(f => f.opp), b.gameOpponents) ||
+      window.reduce((sum, f) => sum + f.change, 0) !== b.gameChange) {
     throw new Error('Unreconciled fixing schedule')
   }
-  const fees = [b.entryUSD, b.brokerUSD, b.settlementUSD, b.otherUSD]
-  if (fees.some(x => !Number.isFinite(x) || x < 0 || Math.round(x * 1e6) / 1e6 !== x)) {
-    throw new Error('Incomplete fee schedule')
-  }
-  const fee = fees.reduce((sum, x) => sum + Math.round(x * 1e6), 0) / 1e6
   return {
     team, size, product, securityId, expiry: d.lastTradeAt, source: start + '/' + issuedUtc,
     createdAt: issuedUtc, cutoffAt: b.cutoffAt, decisionAt: iso(now), fee, slip: b.slip,
-    fair: b.level + b.otherChange + window.reduce((sum, f) => sum + f.change, 0),
+    fair,
   }
 }
 
-function dailyRows(dir, day, auth, previous, clock) {
+function dailyRows(dir, day, auth, previous, scored, clock) {
   const gaps = reason => Array.from(teams, team => ({ team, quote: null, reason }))
   if (!auth) return gaps('no_entitlement')
   if (!Array.isArray(day.teams) || day.teams.length !== teams.size ||
@@ -86,6 +77,8 @@ function dailyRows(dir, day, auth, previous, clock) {
   } catch {
     return gaps('invalid_instruments')
   }
+  const plan = input(dir, 'protocol')
+  if ([...previous.values()].some(r => !isDeepStrictEqual(r.plan, plan))) return gaps('changed_protocol')
   const quotes = input(dir, 'quotes')
   const bases = input(dir, 'basis')
   // The decision clock follows input loading, even when opening a large journal was slow.
@@ -108,9 +101,9 @@ function dailyRows(dir, day, auth, previous, clock) {
         if ([basis.cutoffAt, d.receivedAt, quote.quotedAt].some(at => time(at) < time(auth.validFrom))) {
           return skip('outside_entitlement')
         }
-        const forecast = forecastFor(day, d, basis, now)
-        const [{ side, expectedUSD }] = decisionsFor([forecast], [quote], [d])
-        return { team, instrument: d, quote, basis, forecast, side, expectedUSD }
+        const forecast = forecastFor(day, d, basis, now, plan)
+        const [{ side, expectedUSD }] = decisionsFor([forecast], [quote], [d], plan.minimumEdgeUSD)
+        return { team, instrument: d, quote, basis, plan, forecast, side, expectedUSD }
       } catch {
         return skip('invalid_inputs')
       }
@@ -118,22 +111,31 @@ function dailyRows(dir, day, auth, previous, clock) {
   })
 
   // Compare only validated candidates from this issue. Each contract keeps its own book and costs.
-  const fixing = r => r.team + '/' + time(r.forecast.expiry)
-  const candidates = Map.groupBy(rows.filter(r => r.side), fixing)
-  return rows.map(r => {
+  const candidates = Map.groupBy(rows.filter(r => r.side), r => r.team)
+  const reviewed = rows.map(r => {
     if (!r.side) return r
-    const group = candidates.get(fixing(r))
-    if (group.some(other => other.basis.level !== r.basis.level || other.forecast.fair !== r.forecast.fair)) {
+    const group = candidates.get(r.team)
+    if (group.some(other => other.basis.level !== r.basis.level ||
+        (time(other.forecast.expiry) === time(r.forecast.expiry) &&
+          (other.forecast.fair !== r.forecast.fair || other.basis.methodology !== r.basis.methodology)))) {
       return { team: r.team, instrument: r.instrument, quote: null, reason: 'conflicting_basis' }
     }
     return r
   })
+  const next = reviewed.filter(r => r.side && r.side !== 'flat')
+  if (!next.length) return reviewed
+  const open = [...previous.values()].filter(r => !scored.has(id(r.instrument)))
+  if (withinLimits([...open, ...next], plan)) return reviewed
+  return reviewed.map(r => next.includes(r)
+    ? { team: r.team, instrument: r.instrument, quote: null, reason: 'risk_limit' } : r)
 }
 
 function journal(dir, day, clock) {
   const { start } = day
   time(start + 'T00:00:00Z')
   const path = join(dir, 'paper.jsonl')
+  const file = lstatSync(path, { throwIfNoEntry: false })
+  if (file && (!file.isFile() || file.nlink !== 1)) throw new Error('Use a regular private journal file')
   let lines = ''
   try {
     lines = readFileSync(path, 'utf8')
@@ -158,7 +160,7 @@ function journal(dir, day, clock) {
   }
   const auth = grant(dir, clock())
   if (!rows) {
-    rows = dailyRows(dir, day, auth, previous, clock)
+    rows = dailyRows(dir, day, auth, previous, scored, clock)
     append({ start, issuedUtc: day.issuedUtc ?? null, checkedAt: iso(clock()), auth, rows })
     for (const r of rows) if (r.side) previous.set(id(r.instrument), r)
   }
@@ -167,14 +169,17 @@ function journal(dir, day, clock) {
   const now = clock()
   if (auth && now < time(auth.validUntil) && previous.size > scored.size) {
     const finals = input(dir, 'settlements')
+    const laterQuotes = input(dir, 'laterQuotes')
     const ready = []
     for (const [key, r] of previous) {
       if (scored.has(key) || time(r.forecast.expiry) > now) continue
       let settlement, result
       try {
         settlement = matching(finals, r.instrument)
-        if (!settlement) continue
-        result = replay([r.forecast], [r.quote], [settlement], [r.instrument], now)[0]
+        if (!r.plan || !settlement || !authorized(auth, time(settlement.publishedAt))) continue
+        const later = authorized(auth, time(r.forecast.decisionAt)) ? laterQuotes : []
+        result = replay([r.forecast], [r.quote], [settlement], [r.instrument], now, r.plan, later)[0]
+        if (result.side !== r.side || result.expectedUSD !== r.expectedUSD) continue
       } catch { continue } // Unverified finals leave the decision pending.
       verifiedFinals.push(settlement)
       ready.push({ key, settlement, result })
@@ -183,7 +188,7 @@ function journal(dir, day, clock) {
     const conflicts = conflictingFinals(verifiedFinals)
     for (const { key, settlement, result } of ready) {
       if (conflicts.has(settlement)) continue
-      append({ checkedAt: iso(now), auth, settlement, result })
+      append({ checkedAt: iso(now), auth, settlement, laterQuote: result.laterQuote, result })
       scored.set(key, result)
     }
   }
@@ -193,6 +198,7 @@ function journal(dir, day, clock) {
   const directional = [...scored.values()].filter(r => r.side !== 'flat')
   const decisions = rows.filter(r => r.side).length
   return {
+    researchOnly: true, analysis: scored.size === previous.size ? summarize([...scored.values()]) : null,
     start, teams: teams.size, skipped: rows.length - decisions, reasons, decisions,
     long: count('long'), short: count('short'), flat: count('flat'),
     pending: previous.size - scored.size, scored: scored.size,

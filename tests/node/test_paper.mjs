@@ -400,3 +400,62 @@ test('group simultaneous settlements for drawdown, include flat opportunities an
   assert.equal(result.worstWithoutTeamUSD, -16)
   assert.equal(result.worstWithoutWeekUSD, -6)
 })
+
+test('historical file replay requires current and historical permission, matching basis and budget', () => {
+  const { put, run, read } = setup()
+  put('authorized', permission)
+  run()
+  const { forecast } = read()[0].rows.find(r => r.side)
+  const files = { authorized: permission, protocol, forecasts: [forecast], quotes: [quote], basis: [basis],
+    settlements: [final], instruments: [instrument], laterQuotes: [later] }
+  const replay = (override = {}, at = Date.parse(final.publishedAt)) =>
+    analysis.replayFiles(name => ({ ...files, ...override })[name], at)
+  assert.equal(replay().analysis.perOpportunityUSD, -1.475)
+  assert.equal(replay({ laterQuotes: [] }).analysis.delayedStressUSD, null)
+  for (const bad of [{ authorized: null }, { authorized: { ...permission, validFrom: issuedUtc } },
+    { basis: [] }, { basis: [{ ...basis, level: 8000 }] }, { basis: [{ ...basis, brokerUSD: 2 }] },
+    { protocol: { ...protocol, lossLimitUSD: 1 } }]) assert.throws(() => replay(bad))
+  assert.throws(() => replay({}, Date.parse(permission.validUntil)))
+})
+
+test('journal cannot follow a file link outside its private folder', () => {
+  const { dir, run } = setup()
+  const target = join(mkdtempSync(join(tmpdir(), 'courtline-output-')), 'empty')
+  writeFileSync(target, '')
+  symlinkSync(target, join(dir, 'paper.jsonl'))
+  assert.throws(() => run(), /journal/)
+  assert.equal(readFileSync(target, 'utf8'), '')
+})
+
+test('no projected game change without any included games', () => {
+  assert.throws(()=>analysis.reconcile({...basis,gameDates:[],gameOpponents:[]},protocol))
+})
+
+test('a scored journal from before the audit retains totals without inventing diagnostics', () => {
+  const {dir,run,put,read}=setup()
+  put('authorized',permission)
+  put('settlements',[final])
+  run()
+  const at=Date.parse(final.publishedAt),initial=run(day,at)
+  const records=read()
+  const {publishedAt,forecastError,midpointError,...legacy}=records.at(-1).result
+  records.at(-1).result=legacy
+  writeFileSync(join(dir,'paper.jsonl'),records.map(r=>JSON.stringify(r)+'\n').join(''))
+  const previous=run(day,at)
+  assert.equal(previous.netUSD,initial.netUSD)
+  assert.equal(previous.analysis,null)
+})
+
+test('same-issue monthly schedules must agree and overlapping contracts form one block', () => {
+  const {run,read,bases,finals,at}=monthlyPair()
+  assert.equal(run().decisions,2)
+  const rows=read()[0].rows.filter(r=>r.side)
+  const files={authorized:{...permission,validUntil:'2027-02-01T00:00:00Z'},protocol,
+    forecasts:rows.map(r=>r.forecast),instruments:rows.map(r=>r.instrument),quotes:rows.map(r=>r.quote),
+    settlements:finals,basis:bases}
+  const replay=()=>analysis.replayFiles(k=>files[k],at)
+  assert.equal(replay().analysis.overlapBlocks,1)
+  assert.equal(replay().analysis.worstWithoutBlockUSD,null)
+  bases[1].gameOpponents[0]='CHI'
+  assert.throws(replay,/schedule/)
+})

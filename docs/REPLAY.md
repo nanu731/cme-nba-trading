@@ -6,12 +6,12 @@
 
 The browser and replay share [price](../web/pricing.mjs). One hypothetical contract crosses the book once and stays open to final cash settlement. Let `m` be dollars per index point, `V` the forecast final **level** and `C = fee + m × slip` the total cost in dollars beyond the displayed spread. [CME SER 9835, Exhibits 1–3](https://www.cmegroup.com/notices/ser/2026/11/ser-9835.pdf#page=2) specifies $0.10 per point for Micro and $10 for standard, whole-point outright quotes and final settlement to 0.01 point.
 
-| Paper side | Estimated net USD | Strict condition for a positive estimate |
+| Paper side | Estimated net USD | Strict condition before the plan threshold |
 | --- | ---: | --- |
 | Long | `m × (V − ask) − C` | `ask < V − C/m` |
 | Short | `m × (bid − V) − C` | `bid > V + C/m` |
 
-If neither side clears costs, record a flat decision worth $0. Equalities break even. Integer arithmetic uses forecasts rounded to six decimals and costs with at most six decimals. Thresholds are continuous. The highest qualifying whole ask is `ceil(buyBelow) − 1` and the lowest qualifying whole bid is `floor(sellAbove) + 1`.
+If neither side clears costs plus the frozen minimum edge, record a flat decision worth $0. Equalities break even. Integer arithmetic uses forecasts rounded to six decimals and costs with at most six decimals. Thresholds are continuous. The highest qualifying whole ask is `ceil(buyBelow) − 1` and the lowest qualifying whole bid is `floor(sellAbove) + 1`.
 
 **Synthetic example.** A Micro forecast of 7,515, a 7,498 bid and 7,500 ask, $0.30 total fee and 2 points of extra slippage imply $0.50 total cost. The long estimate is +$1.00. A 7,490.25 final would instead yield −$1.475 before broker rounding. Doubling the fee alone gives −$1.775. One additional tick of slippage alone gives −$1.575. Each scenario holds the original side fixed.
 
@@ -19,7 +19,7 @@ The [basketball study](SPEC.md) estimates changes from games. To form `V`, use a
 
 ## Private inputs
 
-[The local CLI](../scripts/replay.mjs) reads four ignored JSON arrays under `private/` beside the script. Keep these files and console output off the public site. Never include access keys. Each array must contain one row per identical contract, including flat decisions. Extra fields, unmatched rows and duplicate products with the same expiry stop the entire run.
+[The local CLI](../scripts/replay.mjs) reads the four arrays below and `basis.json` under the ignored `private/` directory. It first requires `authorized.json` and a frozen `protocol.json` in the [journal format](PAPER.md#inputs-for-a-future-authorized-source). The permission must cover the replay clock and the input history. The optional `laterQuotes.json` supplies delayed stress checks. The exported `replay()` function is pure scenario arithmetic for already validated inputs and synthetic tests. It cannot verify authorization. Keep these files and console output off the public site. Never include access keys. Each required array must contain one row per identical contract, including flat decisions. Extra fields, unmatched rows and duplicate products with the same expiry stop the entire run.
 
 Every row needs the following fields.
 
@@ -38,6 +38,8 @@ Use UTC strings such as `2026-12-20T15:04:59.900Z` or `2026-12-20T15:05:00Z`. Pr
 | `forecasts.json` | `cutoffAt` for the latest information used, `createdAt` for the frozen forecast and `decisionAt` for its preselected decision time. Include `fair` (V), positive `fee` in USD for all entry, broker, clearing, settlement and carrying costs, and nonnegative `slip` in points. |
 | `quotes.json` | Exchange time `quotedAt`, local receipt time `receivedAt`, `executable` set to true, signed integer `bid` below `ask`, and positive whole contract counts `bidSize` and `askSize`. Check open status, halts and feed continuity before marking a quote executable. |
 | `settlements.json` | `kind` set to `"final"`, official final `level` and actual `publishedAt`. Exclude daily marks and provisional levels. Keep delayed releases separate from scheduled expiry. |
+
+For each forecast, supply the [same independent basis fields](PAPER.md#inputs-for-a-future-authorized-source) as for the journal. The program compares the exact cutoff, implied starting date, security ID, fees, slippage and reconstructed fair level. Official starts must agree across a team's maturities on one issue date. Methodologies must agree for shared fixings. Historical replay takes an externally verified game schedule and total. The journal also cross-checks them against a full daily issue. Replay conservatively reserves all directional contracts in the supplied batch at once, even when their holding periods differ.
 
 Use an authorized definition archived independently of the other three files. [CME’s MDP 3.0 futures definition](https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/457327569/MDP%2B3.0%2B-%2BMarket%2BData%2BSecurity%2BDefinition%2B-%2BFutures) identifies product, security, contract month and last update in tags 6937, 48, 200 and 779. Use event times from tag 1145 for event types 5 (activation) and 7 (last eligible trade). Retain the precise original timestamps and reconcile modifications and deletions before preparing a snapshot. The [synthetic test fixture](../tests/node/test_pricing.mjs) shows the normalized fields. Preserve every preselected opportunity and its raw source independently so omitted, rejected and pending cases can be counted.
 
@@ -59,4 +61,14 @@ For a given team and contract month, standard and Micro monthlies must terminate
 
 Verified with Node 24.16.0 using `node --test tests/node/test_pricing.mjs`. Running `node scripts/replay.mjs` prints local JSON with contract and entry counts plus each decision, expected net, final net and two independent cost stresses in USD. Missing files or invalid records produce a nonzero exit without partial results. The CLI has no order connection.
 
-One snapshot assumes an immediate fill for one contract at the displayed side plus slippage. The replay omits changing depth, execution delay, daily variation margin, forced liquidation and broker rounding. It cannot establish fill rates, account returns or a persistent advantage.
+## Scenario analysis
+
+The program records no fills. It prices a mathematical comparison at the displayed side plus slippage. The optional later snapshot must be quoted strictly after the decision, received by the preset delayed time and at most five seconds old then. Both sides must show at least one whole contract, outside maintenance and before expiry. A missing, stale, ambiguous or invalid book leaves the delayed amounts null. At scoring the journal freezes this observation alongside the result. Independent capture evidence is essential because the program cannot establish when an input file was first assembled.
+
+- `delayedUSD` reprices the original side at the later book. `delayedStressUSD` also doubles fees and adds one tick of slippage. The combined total requires valid delayed quotes for every directional scenario.
+- `analysis` reports the count and mean net dollars per eligible opportunity including flats and separately per directional scenario. The comparison to no trade is zero. `forecastMAE` and `midpointMAE` compare mean absolute point errors against the same finals. The midpoint is a forecast benchmark only.
+- `maxSettledDrawdownUSD` measures the largest peak-to-trough drop from zero or a later peak after grouping simultaneous final publications. `worstWithoutTeamUSD` and `worstWithoutWeekUSD` are the lowest remaining totals after dropping one team or Monday-start UTC decision week. An omission requires at least two groups.
+
+These checks cannot establish independence, changing depth between observations, intraday drawdown, variation margin, liquidation outcomes, broker rounding, fill rates, account returns or a persistent advantage. Rejected and missing cases belong in the journal coverage counts. No reliable inference about returns is possible from synthetic fixtures.
+
+Contracts from one issue with the same team and fixing must agree on included games. The summary groups overlapping decision-to-publication intervals, including chains of overlaps. This keeps simultaneous positions and common games together. `overlapBlocks` counts these groups. `worstWithoutBlockUSD` removes the most profitable group and stays null with only one. Disjoint groups may still share risk. Legacy journal totals remain readable, with analysis unavailable when older records lack the required diagnostics.
