@@ -26,7 +26,8 @@ test('only paired saved home probabilities at T−60 through T−50 enter the li
       assert.equal(url,'https://nbapredictions.happybuddha1008.workers.dev/api/upsets?month=2026-12')
       return archive
     })
-    assert.deepEqual(result,[{...slate[0],p:.625,d:.55,issuedUtc:utc(issued)}])
+    assert.deepEqual(result,[{...slate[0],p:.625,d:.55,issuedUtc:utc(issued),
+      retrievedUtc:utc(issued-5*minute),quoteTime:null}])
   }
   for(const issued of [tip-60*minute-1,tip-50*minute+1])assert.deepEqual(await live(fixture(issued)),[])
 })

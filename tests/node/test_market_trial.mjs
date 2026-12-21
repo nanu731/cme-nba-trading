@@ -266,3 +266,119 @@ test('optimized dates are chosen at capture even if the earlier result is missin
     assert.deepEqual(read(),done)
   }
 })
+
+const anchor='2026-12-21'
+function calendar(db,day=anchor){
+  const at=Date.parse(day+'T16:15Z'),one={...game,tip:at+lead}
+  const two={id:'234',home:'CHI',away:'CLE',tip:one.tip+60000},slate=[one,two]
+  const issue=db.read('issue/'+start),issuedUtc=day+'T15:16Z'
+  issue.start=day
+  issue.issuedUtc=day+'T15:05Z'
+  const roles={issuedUtc,windows:{}}
+  issue.teams=slate.flatMap(({home,away})=>[home,away].map((code,i)=>{
+    const t=structuredClone(issue.teams[i])
+    t.code=code
+    for(const n of [7,28])t[n].fixtures[0]={date:day,opp:i?home:away,change:i?-30:10}
+    return t
+  }))
+  for(const n of [7,28]){
+    const morning={issuedUtc,teams:{}}
+    roles.windows[n]={}
+    for(const t of issue.teams){
+      morning.teams[t.code]={games:t[n].games,Paired:t[n].estimate,Rotation:22,Persistence:21}
+      roles.windows[n][t.code]={Depth:25,NoMoves:30,DepthToday:2,NoMovesToday:5,RotationToday:1}
+    }
+    db.put('trial/'+day+'/'+n,morning)
+  }
+  db.put('depth/'+day,roles)
+  db.put('issue/'+day,issue)
+  db.put('capture/'+day,{slate})
+  db.put('public/trial.json',{start:day})
+  const source={...pair,...one,issuedUtc:day+'T16:00:00Z',retrievedUtc:day+'T15:59:00Z',quoteTime:null}
+  const finish=(n,played=slate)=>{
+    const teams={}
+    for(const t of issue.teams)teams[t.code]={games:t[n].games,estimate:t[n].estimate,actual:0}
+    db.put('score/'+day+'/'+n,{start:day,days:n,endExclusive:add(day,n),played,teams})
+  }
+  return {issue,slate,at,source,finish}
+}
+
+test('fixed dates count missed mornings and empty slates without sliding to a later pair',async()=>{
+  const db=setup()
+  await captureMarket(db,target,()=>target,()=>[pair])
+  const next=add(anchor,7),{issue}=calendar(db,next)
+  const report=marketReport(db,issue,next,[])
+  const a=report.windows[7].audit
+  assert.equal(a.first,anchor)
+  assert.equal(a.origins,2)
+  assert.equal(a.missedDays,1)
+  assert.equal(a.emptyDays,1)
+  assert.equal(a.next,add(next,7))
+  assert.equal(a.scheduled,0)
+  assert.equal(report.windows[28].audit.next,add(anchor,28))
+  assert.deepEqual(marketReport(db,issue,next,[game]).windows[7].audit,a)
+  for(const n of [7,28]){
+    const end=marketReport(db,null,'2027-04-12').windows[n].audit
+    assert.equal(end.next,null)
+    assert.equal(end.origins,112/n)
+  }
+})
+
+test('calendar trial freezes the slate, counts both sides together and grades Paired fallback once',async()=>{
+  for(const n of [7,28]){
+    const db=setup(),{issue,slate,at,source,finish}=calendar(db)
+    const morning=marketReport(db,issue,anchor,slate).windows[n].audit
+    assert.equal(morning.alias,n===7?'RotationSplice':'NoMovesSplice')
+    assert.equal(morning.scheduled,2)
+    assert.equal(morning.pending,2)
+    await captureMarket(db,at,()=>at,()=>[source])
+    const view=()=>db.read('public/trial.json').market.windows[n]
+    assert.deepEqual(db.read('marketCheck/'+source.tip).pairs,[source])
+    assert(!JSON.stringify(view()).includes('retrievedUtc'))
+    assert.equal(view().audit.matched,1)
+    assert.equal(view().audit.pending,1)
+    await captureMarket(db,at+60000,()=>at+60000,()=>[])
+    assert.equal(view().audit.missed,1)
+    assert.equal(view().audit.pending,0)
+    const read=()=>marketReport(db,null,add(anchor,n)).windows[n].audit
+    assert.equal(read().blocked,1)
+    finish(n,[slate[0]])
+    assert.equal(read().blocked,1)
+    assert.equal(read().results,null)
+    finish(n)
+    const done=read()
+    assert.equal(done.blocks,1)
+    assert.equal(done.blocked,0)
+    assert.equal(done.scored,1)
+    assert.equal(done.fallback,1)
+    const baseline=n===7?20:50
+    assert.equal(done.results.Paired.rmse,baseline)
+    assert.equal(done.full.Paired.rmse,baseline)
+    for(const label of ['RotationSplice','DepthSplice','NoMovesSplice','EqualSplice']){
+      const {BOS,ATL}=view().teams
+      const x=BOS.blends[label],y=ATL.blends[label]
+      assert.equal(done.results[label].worst,Math.max(Math.abs(x),Math.abs(y)))
+      assert.equal(done.full[label].mae,(Math.abs(x)+Math.abs(y)+2*baseline)/4)
+      assert.equal(done.full[label].rmse,Math.sqrt((x*x+y*y+2*baseline**2)/4))
+    }
+    assert.deepEqual(read(),done)
+  }
+})
+
+test('a missed check and incomplete player pair stay in the calendar denominator',async()=>{
+  const db=setup(),{issue,slate,at,source,finish}=calendar(db)
+  marketReport(db,issue,anchor,slate)
+  const roles=db.read('depth/'+anchor)
+  delete roles.windows[7].ATL
+  db.put('depth/'+anchor,roles)
+  await captureMarket(db,at,()=>at,()=>[source])
+  finish(7)
+  const a=marketReport(db,null,add(anchor,8)).windows[7].audit
+  assert.equal(a.missed,2)
+  assert.equal(a.matched,0)
+  assert.equal(a.scored,0)
+  assert.equal(a.fallback,2)
+  assert.equal(a.blocks,1)
+  assert.equal(a.results,null)
+  assert.deepEqual(a.full.RotationSplice,a.full.Paired)
+})

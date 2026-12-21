@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { paper } from '../../scripts/paper.mjs'
+import * as analysis from '../../scripts/replay.mjs'
 import { teams } from '../../scripts/replay.mjs'
 
 // Synthetic records with a controlled clock. No observed books or fills.
@@ -11,13 +12,21 @@ const now = Date.parse('2026-12-20T15:05:00Z')
 const issuedUtc = '2026-12-20T15:04:00.000Z'
 const day = {
   start: '2026-12-20', through: '2026-12-19', issuedUtc,
-  teams: Array.from(teams, code => ({ code, 28: { fixtures: [
-    { date: '2026-12-21', change: 10 }, { date: '2026-12-22', change: 500 },
-  ] } })),
+  lastRegularGame: '2027-04-11',
+  teams: Array.from(teams, (code, i) => {
+    const opp = [...teams][i ^ 1], venue = i % 2 ? 1 : -1
+    return { code, 7: { games: 2, estimate: 510 }, 28: { games: 2, estimate: 510, fixtures: [
+      { date: '2026-12-21', change: 10, opp, venue }, { date: '2026-12-22', change: 500, opp, venue },
+    ] } }
+  }),
 }
 const permission = {
   source: 'synthetic grant', researchAndReplay: true,
   validFrom: '2026-12-15T00:00:00Z', validUntil: '2027-01-01T00:00:00Z',
+}
+const protocol = {
+  source: 'synthetic plan', frozenAt: '2026-12-19T00:00:00Z',
+  minimumEdgeUSD: 0, delayMs: 2000, capitalUSD: 200, lossLimitUSD: 50,
 }
 const identity = { team: 'BOS', product: 'BOS4B', size: 'micro', securityId: '123' }
 const expiry = '2026-12-22T15:00:00Z'
@@ -33,6 +42,10 @@ const quote = {
 const basis = {
   ...identity, expiry, source: 'synthetic reconciliation', verified: true, through: day.through,
   cutoffAt: '2026-12-20T15:01:00Z', level: 7500, gameDates: ['2026-12-21'], otherChange: 5,
+  officialSource: 'synthetic official', scheduleSource: 'synthetic schedule', newsSource: 'synthetic news',
+  calendarSource: 'synthetic calendar', costSource: 'synthetic fees', marginSource: 'synthetic margin',
+  methodology: 'synthetic original', methodologyFrom: '2026-12-01', methodologyThrough: '2026-12-30',
+  marginUSD: 50, stressLossUSD: 20, lastRegularGame: day.lastRegularGame, gameChange: 10, gameOpponents: ['ATL'],
   entryUSD: 0.15, brokerUSD: 0.05, settlementUSD: 0.1, otherUSD: 0, slip: 2,
 }
 const final = {
@@ -44,10 +57,11 @@ function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'courtline-'))
   const put = (name, data) => writeFileSync(join(dir, name + '.json'), JSON.stringify(data))
   const read = () => readFileSync(join(dir, 'paper.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+  put('protocol', protocol)
   put('instruments', [instrument])
   put('quotes', [quote])
   put('basis', [basis])
-  return { put, read, run: (d = day, at = now) => paper(dir, d, at) }
+  return { dir, put, read, run: (d = day, at = now) => paper(dir, d, at) }
 }
 
 test('only private journals are allowed inside the checkout, including through symlinks', async () => {
@@ -189,7 +203,9 @@ function monthlyPair(others = []) {
   put('authorized', { ...permission, validUntil: '2027-02-01T00:00:00Z' })
   put('instruments', ids.map(id => ({ ...instrument, ...id, lastTradeAt: expiry })))
   put('quotes', ids.map(id => ({ ...quote, ...id, expiry })))
-  const bases = ids.map(id => ({ ...basis, ...id, expiry, gameDates: ['2026-12-21', '2026-12-22'] }))
+  const bases = ids.map(id => ({ ...basis, ...id, expiry, gameDates: ['2026-12-21', '2026-12-22'],
+    gameChange: 510, gameOpponents: Array(2).fill(id.team === 'CHI' ? 'CLE' : 'ATL'),
+    methodology: 'synthetic amendment', methodologyFrom: '2026-12-31', methodologyThrough: '2027-01-31' }))
   put('basis', bases)
   const finals = ids.map(id => ({ ...final, ...id, expiry, publishedAt: expiry }))
   return { ...journal, bases, finals, at: Date.parse(expiry) }
@@ -268,4 +284,119 @@ test('an unpublished final cannot block a valid release for the other size', () 
   put('settlements', [finals[0], { ...finals[1], level: 7600, publishedAt: new Date(at + 1).toISOString() }])
   assert.equal(run(day, at).scored, 1)
   assert.equal(run(day, at + 1).pending, 1)
+})
+
+test('an authorized forecast still needs contemporaneous evidence and an exact fixture match', () => {
+  for (const bad of [
+    { officialSource: '' }, { scheduleSource: null }, { newsSource: ' ' }, { calendarSource: null },
+    { costSource: '' }, { marginSource: '' }, { marginUSD: 0 }, { stressLossUSD: null },
+    { methodology: '' }, { methodologyFrom: '2026-12-23' }, { methodologyThrough: '2026-12-21' },
+    { gameOpponents: ['CHI'] }, { gameChange: 11 }, { lastRegularGame: '2026-12-21' },
+    { level: 7500.001 }, { expiry: final.expiry, lastTradeAt: final.expiry },
+  ]) {
+    const { put, run } = setup()
+    put('authorized', permission)
+    put('basis', [{ ...basis, ...bad }])
+    assert.equal(run().decisions, 0, JSON.stringify(bad))
+  }
+  const { put, run } = setup()
+  put('authorized', permission)
+  assert.equal(run({ ...day, lastRegularGame: undefined }).decisions, 0)
+})
+
+test('a fixing after the amendment needs reconciled methodology even when old coverage extends beyond it', () => {
+  const { put, run, bases } = monthlyPair()
+  put('basis', bases.map(b => ({ ...b, methodologyFrom: '2026-12-01' })))
+  assert.equal(run().decisions, 0)
+})
+
+test('no plan, retrospective or unsafe risk inputs cannot qualify an observation', () => {
+  for (const bad of [null, { ...protocol, frozenAt: issuedUtc }, { ...protocol, capitalUSD: 69.99 },
+    { ...protocol, lossLimitUSD: 19 }, { ...protocol, delayMs: 0 }, { ...protocol, minimumEdgeUSD: -1 }]) {
+    const { put, run } = setup()
+    put('authorized', permission)
+    put('protocol', bad)
+    assert.equal(run().decisions, 0)
+  }
+  const { put, run } = setup()
+  put('authorized', permission)
+  put('protocol', { ...protocol, minimumEdgeUSD: 1 })
+  assert.equal(run().flat, 1)
+  put('settlements', [final])
+  assert.equal(run(day, Date.parse(final.publishedAt)).netUSD, null)
+})
+
+test('reserve the whole batch together, including both sizes, or decline its directional risk', () => {
+  const { put, run } = monthlyPair()
+  put('protocol', { ...protocol, capitalUSD: 139.99 })
+  assert.equal(run().reasons.risk_limit, 2)
+})
+
+test('an official start is shared across different expiries of the same team', () => {
+  const { put, run, bases } = monthlyPair()
+  put('instruments', [instrument, { ...instrument, product: 'BOSB', size: 'standard', securityId: '456',
+    lastTradeAt: bases[1].expiry }])
+  put('quotes', [quote, { ...quote, product: 'BOSB', size: 'standard', securityId: '456', expiry: bases[1].expiry }])
+  put('basis', [basis, { ...bases[1], level: 7540 }])
+  assert.equal(run().reasons.conflicting_basis, 2)
+})
+
+const later = { ...quote, quotedAt: '2026-12-20T15:05:01Z', receivedAt: '2026-12-20T15:05:02Z',
+  bid: 7518, ask: 7520 }
+
+test('hold the original side under a later book and simultaneous cost shocks', () => {
+  const { put, run, read } = setup()
+  put('authorized', permission)
+  put('settlements', [final])
+  put('laterQuotes', [later])
+  assert.equal(run().long, 1)
+  const summary = run(day, Date.parse(final.publishedAt))
+  const scored = read().at(-1)
+  assert.deepEqual(scored.laterQuote, later)
+  assert.equal(scored.result.side, 'long')
+  assert.equal(scored.result.delayedUSD, -3.475)
+  assert.equal(scored.result.delayedStressUSD, -3.875)
+  assert.equal(summary.researchOnly, true)
+  assert.equal(summary.analysis.perOpportunityUSD, -1.475)
+  assert.equal(summary.analysis.maxSettledDrawdownUSD, 1.475)
+  assert.equal(summary.analysis.midpointMAE, 8.75)
+  assert.equal(summary.analysis.forecastMAE, 24.75)
+})
+
+test('unavailable delayed depth stays missing, never substituted or backfilled', () => {
+  for (const book of [[], [quote], [later, later], [{ ...later, bidSize: 0 }], [{ ...later, securityId: '456' }],
+    [{ ...later, receivedAt: '2026-12-20T15:05:02.001Z' }], [{ ...later, executable: false }]]) {
+    const { put, run, read } = setup()
+    put('authorized', permission)
+    put('settlements', [final])
+    put('laterQuotes', book)
+    run()
+    const summary = run(day, Date.parse(final.publishedAt))
+    assert.equal(summary.analysis.delayedStressUSD, null)
+    put('laterQuotes', [later])
+    assert.deepEqual(run(day, Date.parse(final.publishedAt)), summary)
+    assert.equal(read().at(-1).result.delayedUSD, null)
+  }
+})
+
+test('a replacement grant cannot cover a final published before it started', () => {
+  const { put, run } = setup()
+  put('authorized', permission)
+  run()
+  put('settlements', [final])
+  put('authorized', { ...permission, validFrom: '2026-12-23T00:00:00Z' })
+  assert.equal(run(day, Date.parse('2026-12-24')).pending, 1)
+})
+
+test('group simultaneous settlements for drawdown, include flat opportunities and omit teams or weeks', () => {
+  const row = { team: 'BOS', side: 'long', netUSD: -10, delayedStressUSD: -12,
+    decisionAt: issuedUtc, publishedAt: final.publishedAt, forecastError: 1, midpointError: 2 }
+  const result = analysis.summarize([row, { ...row, team: 'CHI', netUSD: 12 },
+    { ...row, team: 'IND', side: 'flat', netUSD: 0 }, { ...row, decisionAt: '2026-12-28T15:00:00Z',
+      publishedAt: '2026-12-29T15:00:00Z', netUSD: -6 }])
+  assert.equal(result.perOpportunityUSD, -1)
+  assert.equal(result.perDirectionalUSD, -4 / 3)
+  assert.equal(result.maxSettledDrawdownUSD, 6)
+  assert.equal(result.worstWithoutTeamUSD, -16)
+  assert.equal(result.worstWithoutWeekUSD, -6)
 })
