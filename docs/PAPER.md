@@ -57,3 +57,11 @@ Each basis row includes the replay identity fields `team`, `product`, `size`, `s
 The summary marks all outputs `researchOnly`. The [scenario analysis](REPLAY.md#scenario-analysis) stays null while any decision is pending and when no decisions exist. Gaps remain separate from flats. Legacy decisions lacking a frozen plan cannot be rescored under an invented plan.
 
 The [tests](../tests/node/test_paper.mjs) use synthetic inputs and a controlled clock. They check missing data, stale and ambiguous evidence, schedule coverage, cost validation, duplicate prevention and deferred scoring. They provide no evidence of executable NBA prices.
+
+## Offline execution interface
+
+The isolated [adapter tests](../tests/node/test_execution.mjs) exercise `paperExecution(privateDir, request, simulator)`. Only use trusted local fixtures with `mode: 'synthetic'`. There is no broker, network client, trading credential or daily-job integration. The mode flag is a contract for callers, not a security sandbox.
+
+Use one persistent private directory per scenario. An instruction contains a product root, UTC expiry, security ID string, long or short side, positive whole quantity and integer point limit. The simulator implements `submit(order)` and `lookup(key)`. It returns null for uncertainty or a terminal receipt with the same key, status and filled quantity. Cancelled orders may have partial fills. The simulator is responsible for price and risk logic. Receipts never count toward Courtline performance.
+
+The append-only synthetic journal reserves one instruction per product and exact expiry before submission. A changed payload fails. After interruption, retry the original request against the same simulator state. It can only look up an unresolved instruction, never resubmit. Unknown outcomes block new instructions. A crash before submission may therefore require manual investigation. A stale lock or damaged journal also blocks execution. Preserve the files, verify no process is active and reconcile simulator records before recovering the scenario. This is a single-host safeguard, with no distributed or live delivery guarantees.

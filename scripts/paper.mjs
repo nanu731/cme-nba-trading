@@ -208,12 +208,17 @@ function journal(dir, day, clock) {
   }
 }
 
-export function paper(dataDir, day, now) {
+function privateDirectory(dataDir) {
   const dir = realpathSync(dataDir)
   const root = realpathSync(join(import.meta.dirname, '..'))
   if ((dir + sep).startsWith(root + sep) && !(dir + sep).startsWith(join(root, 'private') + sep)) {
     throw new Error('Use a private journal directory')
   }
+  return dir
+}
+
+export function paper(dataDir, day, now) {
+  const dir = privateDirectory(dataDir)
   const lock = join(dir, 'paper.lock')
   const fd = openSync(lock, 'wx', 0o600)
   try {
@@ -232,5 +237,69 @@ if (import.meta.main) {
   } catch (error) {
     console.error('Paper journal failed.', error instanceof SyntaxError ? 'Invalid JSON' : error.code || error.message)
     process.exitCode = 1
+  }
+}
+
+// One synthetic instruction per contract and expiry. Never used by the daily job.
+function instruction({ product, expiry, securityId, side, quantity, limit }) {
+  const end = time(expiry)
+  if (typeof product !== 'string' || !teams.has(product.slice(0, 3)) ||
+      !/^[A-Z]{3}(BM?|[1-5]B)$/.test(product) ||
+      typeof securityId !== 'string' || !/^[1-9]\d*$/.test(securityId) ||
+      !['long', 'short'].includes(side) || !Number.isSafeInteger(quantity) ||
+      quantity < 1 || !Number.isSafeInteger(limit)) throw new Error('Invalid paper instruction')
+  return Object.freeze({ key: product + '/' + end, product, expiry: iso(end), securityId, side, quantity, limit })
+}
+
+function receipt(order, result) {
+  const { key, status, filled } = result
+  if (key !== order.key || !Number.isSafeInteger(filled) || filled < 0 || filled > order.quantity ||
+      !['filled', 'cancelled', 'rejected'].includes(status) ||
+      (status === 'filled') !== (filled === order.quantity) ||
+      (status === 'rejected' && filled !== 0)) throw new Error('Unreconciled paper receipt')
+  return { key, status, filled }
+}
+
+export async function paperExecution(dataDir, request, simulator) {
+  if (simulator?.mode !== 'synthetic' || typeof simulator.submit !== 'function' ||
+      typeof simulator.lookup !== 'function') throw new Error('Synthetic adapter required')
+  const order = instruction(request)
+  const dir = privateDirectory(dataDir)
+  const path = join(dir, 'synthetic-execution.jsonl')
+  const lock = join(dir, 'synthetic-execution.lock')
+  const fd = openSync(lock, 'wx', 0o600)
+  try {
+    const file = lstatSync(path, { throwIfNoEntry: false })
+    if (file && (!file.isFile() || file.nlink !== 1)) throw new Error('Invalid execution journal')
+    const lines = file ? readFileSync(path, 'utf8') : ''
+    if (lines && !lines.endsWith('\n')) throw new Error('Incomplete execution journal')
+    const history = new Map()
+    let pending
+    for (const line of lines.split('\n').slice(0, -1)) {
+      const row = JSON.parse(line)
+      if (pending) {
+        history.get(pending.key).result = receipt(pending, row)
+        pending = null
+      } else {
+        pending = instruction(row)
+        if (!isDeepStrictEqual(row, pending) || history.has(pending.key)) throw new Error('Invalid execution history')
+        history.set(pending.key, { order: pending })
+      }
+    }
+    const previous = history.get(order.key)
+    if (previous && !isDeepStrictEqual(previous.order, order)) throw new Error('Conflicting paper instruction')
+    if (pending && !previous) throw new Error('Resolve pending instruction ' + pending.key)
+    if (previous?.result) return previous.result
+    const append = row => appendFileSync(path, JSON.stringify(row) + '\n', { flush: true, mode: 0o600 })
+    // Persist before dispatch. Even an ambiguous timeout must never cause a second submit.
+    if (!previous) append(order)
+    const result = previous ? await simulator.lookup(order.key) : await simulator.submit(order)
+    if (result == null) return { key: order.key, status: 'unknown', filled: null }
+    const terminal = receipt(order, result)
+    append(terminal)
+    return terminal
+  } finally {
+    closeSync(fd)
+    unlinkSync(lock)
   }
 }
