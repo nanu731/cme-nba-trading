@@ -161,18 +161,29 @@ test('rejects a monthly termination during the weekend even when all inputs agre
     { product: weekend.product, lastTradeAt: weekend.expiry }), /serial/)
 })
 
+function monthlyPair(secondForecast = {}, secondExpiry = '2027-01-04T15:00:00.000Z', level = 7600) {
+  const ids = [{ product: 'BOSBM', size: 'micro', securityId: '123', expiry: '2027-01-04T15:00:00Z' },
+    { product: 'BOSB', size: 'standard', securityId: '456', expiry: secondExpiry }]
+  return replay([{ ...forecast, ...ids[0] }, { ...forecast, ...ids[1], ...secondForecast }],
+    ids.map(row => ({ ...quote, ...row })),
+    ids.map((row, i) => ({ ...settlement, ...row, publishedAt: row.expiry, level: i ? level : 7600 })),
+    ids.map(({ expiry, ...row }) => ({ ...instrument, ...row, lastTradeAt: expiry })), now)
+}
+
 test('both sizes of a monthly must terminate together and share one final level', () => {
-  const expiry = '2027-01-04T15:00:00Z'
-  const pair = (secondExpiry, level) => {
-    const ids = [{ product: 'BOSBM', size: 'micro', securityId: '123', expiry },
-      { product: 'BOSB', size: 'standard', securityId: '456', expiry: secondExpiry }]
-    return replay(ids.map(row => ({ ...forecast, ...row })), ids.map(row => ({ ...quote, ...row })),
-      ids.map((row, i) => ({ ...settlement, ...row, publishedAt: row.expiry, level: i ? level : 7600 })),
-      ids.map(({ expiry, ...row }) => ({ ...instrument, ...row, lastTradeAt: expiry })), now)
+  assert.throws(() => monthlyPair({}, '2027-01-05T15:00:00Z'), /monthly termination/)
+  assert.throws(() => monthlyPair({}, '2027-01-04T15:00:00.000Z', 7400), /final level/)
+  assert.equal(monthlyPair().length, 2)
+})
+
+test('one forecast issue must share a fair level across sizes, with independent costs', () => {
+  assert.throws(() => monthlyPair({ fair: 7492, cutoffAt: '2026-12-20T15:00:00.000Z',
+    createdAt: '2026-12-20T15:01:00.000Z', decisionAt: '2026-12-20T15:05:01Z' }), /fair level/)
+  assert.deepEqual(monthlyPair({ fee: 7.5, slip: 0.5 }).map(r => r.expectedUSD), [1, 137.5])
+  for (const issue of [{ cutoffAt: '2026-12-20T15:00:01Z' },
+    { createdAt: '2026-12-20T15:01:01Z' }, { source: 'other model' }]) {
+    assert.equal(monthlyPair({ ...issue, fair: 7492 })[1].side, 'short')
   }
-  assert.throws(() => pair('2027-01-05T15:00:00Z', 7600), /monthly termination/)
-  assert.throws(() => pair('2027-01-04T15:00:00.000Z', 7400), /final level/)
-  assert.equal(pair(expiry, 7600).length, 2)
 })
 
 test('weekly and monthly products sharing a team fixing must use the same final', () => {

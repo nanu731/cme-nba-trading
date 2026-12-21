@@ -132,9 +132,14 @@ export function decisionsFor(forecasts, quotes, instruments) {
   const books = index(quotes, ['quotedAt', 'receivedAt', 'executable', 'bid', 'ask', 'bidSize', 'askSize'])
   check(models.size === listings.size, 'Unmatched instrument definitions')
   check(models.size === books.size, 'Unmatched quotes')
+  const fairByIssue = new Map()
   return Array.from(models, ([key, f]) => {
     check(listings.get(key)?.securityId === f.securityId, 'Missing matching instrument definition')
     check(books.get(key)?.securityId === f.securityId, 'Missing matching quote')
+    // One forecast can be priced against different books and costs at different decision times.
+    const issue = [f.team, time(f.expiry), time(f.cutoffAt), time(f.createdAt), f.source].join('/')
+    check(!fairByIssue.has(issue) || fairByIssue.get(issue) === f.fair, 'Conflicting fair levels for one forecast issue')
+    fairByIssue.set(issue, f.fair)
     return { key, f, ...decide(f, books.get(key), listings.get(key)) }
   })
 }
