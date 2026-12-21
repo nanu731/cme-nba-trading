@@ -59,7 +59,8 @@ function saved(start,slate,archive,now){
     if(!Number.isFinite(p) || p===.5 || !Number.isFinite(s.market_probability) ||
        Math.abs(s.market_probability-p)>1e-12 || s.underdog_side!==(p<.5?'home':'away') ||
        !Number.isFinite(d) || d<0 || d>1)continue
-    result.push({home,away,tip,id,p,d,issuedUtc:s.issued_at})
+    result.push({home,away,tip,id,p,d,issuedUtc:s.issued_at,
+      retrievedUtc:s.source_retrieved_at,quoteTime:s.quote_time})
   }
   return result
 }

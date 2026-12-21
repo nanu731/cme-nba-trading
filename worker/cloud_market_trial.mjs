@@ -3,6 +3,7 @@
 import {add,dateET} from './cloud_data.mjs'
 import {market,quotes} from './cloud_market.mjs'
 import {score as pairedScore} from './cloud_score.mjs'
+import {last} from './cloud_index.mjs'
 
 const models=['Paired','Market','DARKO','Mix']
 const players=['Rotation','Depth','NoMoves']
@@ -102,12 +103,12 @@ function sameWeights(a,b){
     Math.abs(keys.reduce((s,k)=>s+a[k],0)-1)<1e-12
 }
 
-function score(db,state,day,n,canBlend,observed,start){
+function verifiedOutcome(db,day,n,issued,observed,start){
   const outcome=db.read('score/'+day+'/'+n)
   if(outcome?.start!==day || outcome.days!==n || outcome.endExclusive!==add(day,n))return false
-  const issued=db.read(key(day,n)),morning=db.read('trial/'+day+'/'+n)
   const verified=played=>Object.entries(issued).every(([code,r])=>played?.some(g=>
     g.id===r.id && g.tip===r.tip &&
+    (r.home===undefined || r.home===g.home) &&
     ((g.home===code && g.away===r.opp)||(g.away===code && g.home===r.opp))))
   if(!verified(outcome.played)){
     // A later correction may confirm the captured games. Keep the Paired seal intact.
@@ -124,6 +125,13 @@ function score(db,state,day,n,canBlend,observed,start){
     const final=outcome.teams?.[code]
     if(!Number.isSafeInteger(final?.actual)||final.games!==r.games||final.estimate!==r.Paired)return false
   }
+  return outcome
+}
+
+function score(db,state,day,n,canBlend,observed,start){
+  const issued=db.read(key(day,n)),morning=db.read('trial/'+day+'/'+n)
+  const outcome=verifiedOutcome(db,day,n,issued,observed,start)
+  if(!outcome)return false
   const matches=code=>{
     const r=issued[code],other=morning?.teams?.[code]
     return other && other.Paired===r.Paired && other.games===r.games &&
@@ -162,6 +170,110 @@ function score(db,state,day,n,canBlend,observed,start){
   return true
 }
 
+const policies=['Paired',...splices]
+function auditMetrics(totals,games){
+  if(!games)return null
+  const result=metrics(totals,2*games)
+  for(const k of policies)result[k].worst=totals[k].worst
+  return result
+}
+
+function concentration(gains){
+  const values=Object.values(gains)
+  if(!values.length)return null
+  const total=values.reduce((s,x)=>s+x,0)
+  return {teams:values.length,wins:values.filter(x=>x>0).length,
+    robust:values.length>1?values.filter(x=>total-x>0).length:null}
+}
+
+// Seal Paired for every opening game before selecting on source availability.
+function reserve(issue,n,slate){
+  const teams={}
+  for(const {id,tip,home,away} of slate){
+    for(const code of [home,away]){
+      const row=issue.teams.find(t=>t.code===code)?.[n]
+      teams[code]={id,tip,home,opp:code===home?away:home,games:row?.games,Paired:row?.estimate}
+    }
+  }
+  return {day:issue.start,slate,teams}
+}
+
+function checkPairs(db,audit,block,start,rows){
+  const {teams,slate,day}=block
+  for(const {id,tip,home,away} of slate){
+    if(teams[home].matched!==undefined)continue
+    const check=db.read('marketCheck/'+tip)
+    if(!check && day===start)continue
+    const matched=day===start && !!check && [home,away].every(code=>{
+      const r=rows[code],t=teams[code]
+      return r?.id===id && r.tip===tip && r.opp===t.opp && r.at===check.at &&
+        r.games===t.games && r.Paired===t.Paired && complete(r) && r.blends.Paired===t.Paired
+    }) && sameWeights(rows[home].weights,rows[away].weights)
+    if(matched)audit.matched++
+    else audit.missed++
+    for(const code of [home,away]){
+      const t=teams[code]
+      t.matched=matched
+      for(const k of splices)t[k]=matched?rows[code].blends[k]:t.Paired
+    }
+  }
+}
+
+function gradeAudit(db,audit,{day,teams,slate},n,observed,start){
+  if(Object.keys(teams).length!==2*slate.length || Object.values(teams).some(t=>!Number.isFinite(t.Paired)))return false
+  const outcome=verifiedOutcome(db,day,n,teams,observed,start)
+  if(!outcome)return false
+  for(const [code,row] of Object.entries(teams)){
+    row.actual=outcome.teams[code].actual
+    for(const totals of row.matched?[audit.full,audit.results]:[audit.full]){
+      addErrors(totals,row,policies)
+      for(const k of policies)totals[k].worst=Math.max(totals[k].worst??0,Math.abs(row[k]-row.actual))
+    }
+    if(row.matched){
+      const gain=(row.EqualSplice-row.actual)**2-(row[aliases[n]]-row.actual)**2
+      audit.gains[code]=(audit.gains[code]??0)+gain
+    }
+  }
+  const scored=slate.filter(g=>teams[g.home].matched).length
+  audit.scored+=scored
+  audit.fallback+=slate.length-scored
+  audit.blocks++
+  db.once('auditScore/'+day+'/'+n,{start:day,teams})
+  return true
+}
+
+// The season calendar advances even when a whole morning was missed. Its game
+// count is unknown and must never be reconstructed from a later schedule.
+function calendarAudit(db,state,issue,start,n,slate,rows,observed){
+  const audit=state.audit??={next:first,origins:0,missedDays:0,emptyDays:0,scheduled:0,
+    matched:0,missed:0,scored:0,fallback:0,blocks:0,queue:[],results:{},full:{},gains:{}}
+  while(audit.next && audit.next<=start){
+    const day=audit.next
+    if(day===start && issue?.start!==day)break
+    audit.origins++
+    if(day<start)audit.missedDays++
+    else if(!slate.length)audit.emptyDays++
+    else{
+      audit.scheduled+=slate.length
+      audit.queue.push(reserve(issue,n,slate))
+    }
+    audit.next=add(day,2*n)<=add(last,1)?add(day,n):null
+  }
+  let blocked=0
+  audit.queue=audit.queue.filter(block=>{
+    checkPairs(db,audit,block,start,rows)
+    if(add(block.day,n)>start)return true
+    if(gradeAudit(db,audit,block,n,observed,start))return false
+    blocked++
+    return true
+  })
+  const {next,origins,missedDays,emptyDays,scheduled,matched,missed,scored,fallback,blocks}=audit
+  return {first,alias:aliases[n],next,origins,missedDays,emptyDays,scheduled,matched,missed,
+    pending:scheduled-matched-missed,blocked,blocks,scored,fallback,
+    results:auditMetrics(audit.results,scored),full:auditMetrics(audit.full,scored+fallback),
+    concentration:concentration(audit.gains)}
+}
+
 // Called inside the existing transaction after Paired scoring and on each capture.
 export function marketReport(db,issue,start,slate=[],newStarts=[],observed){
   const checked=slate.filter(g=>db.has('marketCheck/'+g.tip)).length
@@ -190,9 +302,10 @@ export function marketReport(db,issue,start,slate=[],newStarts=[],observed){
       pending+=Object.keys(db.read(key(day,n))).length
       return true
     })
+    const audit=calendarAudit(db,state,issue,start,n,slate,teams,observed)
     db.put(id,state)
     const scored=canBlend?state.blendCount:0
-    windows[n]={teams,due,pending,blocked,scored:state.scored,matched:state.matched,
+    windows[n]={teams,due,pending,blocked,scored:state.scored,matched:state.matched,audit,
       blends:{scored,results:metrics(state.blendTotals,scored)},
       optimized:{alias:sample.alias,first:sample.first,selected:sample.starts.includes(start),
         reserved:sample.starts.length,blocked:sample.starts.filter(day=>add(day,n)<=start).length-sample.blocks,
