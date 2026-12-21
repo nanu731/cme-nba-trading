@@ -4,7 +4,7 @@ Started from main at ded3d1c. This checkout owns the record. See [the scope and 
 
 ## Independent checklist review · December 21
 
-Started at ecc7ffc. [Pages release](https://158bf961.cme-nba-trading.pages.dev) from a418ba8 passed both five-width Chrome suites locally and in production. Added session pins, a manual depth ladder, unavailable portfolio measures, contract directory and projected calendar. The Worker is unchanged. Its last published run still showed December 20, 30 gaps and a December 21 15:05 UTC alarm.
+Started at ecc7ffc. [Pages release](https://158bf961.cme-nba-trading.pages.dev) from 0840f9f passed both five-width Chrome suites locally and in production. Added session pins, a manual depth ladder, unavailable portfolio measures, contract directory and projected calendar. The Worker is unchanged. Its last published run still showed December 20, 30 gaps and a December 21 15:05 UTC alarm.
 
 [Access review](docs/DATA_ACCESS.md) and [player and schedule diagnostics](docs/STUDY.md#where-paired-missed) support keeping Paired and the frozen trials. The [synthetic book](docs/REPLAY.md#synthetic-order-book-stress-tests) exercises sizing, depth, partial fills and stops offline only. No estimates of trading returns. Both R checks and make verify passed with the project reference Python 3.13 and NumPy 2.3.5 after two alternative environments failed byte-for-byte seed reproduction.
 
