@@ -24,6 +24,34 @@ From December 21, 2026 the [Forward page](https://cme-nba-trading.pages.dev/#for
 - [Persistence](../worker/cloud_trial.mjs) compares Rotation minus Paired with the same team's gap exactly 7 or 28 days earlier. If both have the same strict sign it uses Rotation. Otherwise it averages the two, including at startup or after a missing prior date. Using yesterday's overlapping window would change the tested rule.
 - Each issue seals once. Scoring uses the verified Paired outcomes, checks every team and game count, and retries unresolved dates. MAE averages absolute errors. RMSE takes the square root after averaging squared errors. Both measure game contributions in index points across matched team windows. Adjacent forecasts share games. A prediction is never a fill. The first possible results are December 28 and January 18, subject to data coverage.
 
+## Market forward test
+
+Market answers one question. Does updating the first game with a saved pregame win probability reduce errors in the full seven or 28 days? The [daily models](#rolling-forward-test), scanner, sealed December 21 study and ten-minute lineup previews remain independent. The comparison gives Market information collected later than the morning forecasts.
+
+**Timing and evidence.** The [reader](../worker/cloud_market.mjs) only requests the public monthly [Upset Watch archive](https://nbapredictions.happybuddha1008.workers.dev/api/upsets). It accepts a saved DraftKings and DARKO pair issued 50–60 minutes before tipoff with matching teams, game ID, tip and source freshness. Bookmaker price time is unknown. The closing line, retrospective reconstructions and live previews are ineligible. Raw quotes stay off the public Courtline pages. The predictor has no new code or scheduled task.
+
+[Cloudflare alarms](https://developers.cloudflare.com/durable-objects/api/alarms/) schedule one check per distinct tip, targeting 45 minutes before play. Reject checks five minutes late or more. On January 17 the first attempt to seal the daily forecast is at 9:35 a.m. Eastern to accommodate the 10:30 a.m. game. A collision with the usual morning schedule runs both tasks. Missed, late or invalid inputs leave gaps. The same-zone GET uses [public routing](https://developers.cloudflare.com/workers/configuration/compatibility-flags/#global-fetch-strictly-public). No cron slot, subscription or new database was added.
+
+**Calculation.** Convert each American moneyline to an implied probability and divide by the sum to remove the overround. Let p be the normalized home chance and m the average of Paired’s home and away predictions for this game. Market gives the home team m + 200 × (p − 0.5) and the away team m − 200 × (p − 0.5). DARKO substitutes the player probability and Mix takes the mean of the probabilities. Replace the original game contribution exactly once in each eligible horizon. Later games retain Paired. The two teams keep their original combined estimate.
+
+**Scoring.** The [ledger](../worker/cloud_market_trial.mjs) retains the check under `marketCheck/<tip>` and appends each team once to `market/<start>/<days>`. SQLite transactions protect the sealed forecasts, queue and totals. Compare against verified basketball results, requiring matching original team counts and Paired estimates, with another check of the opening game's ID and tip. A discrepancy blocks that date for retry. The public trial.json shows coverage and team forecasts, then reports RMSE and MAE on all matched team windows and separately on the subset with morning Rotation and Persistence. Each team counts once per start. Dates overlap and games share opponents. These errors cannot measure trade returns.
+
+### Historical Market replay
+
+The [archive](../data/market_windows.csv) includes both teams for every game eligible by schedule, with blank challenger columns for missing inputs. The [summary](../web/market.json) compares 19 existing labels and controls plus Market, DARKO and Mix. Some controls are aliases retained for comparison. Scores are in reconstructed index points. Smaller errors are better.
+
+| Origin dates in 2026 | Days | Matched games | Market RMSE | Paired RMSE | Rotation RMSE | Persistence RMSE | Lowest RMSE |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Nov 8 – Dec 13 | 7 | 184/230 | 200.01 | 208.34 | 201.45 | 201.98 | Market 200.01 |
+| Dec 1 – Dec 13 only | 7 | 52/66 | 175.84 | 180.89 | 177.06 | 176.66 | NoMoves 175.18 |
+| Nov 8 – Nov 22 | 28 | 86/109 | 472.43 | 485.34 | 445.59 | 457.44 | NoMoves 439.87 |
+
+The scale of 200 was fixed before this comparison by rounding a prior exploratory fit of 200.43 on the 132 November snapshots. That fit regressed half the difference of actual index contributions on centered home probability without an intercept. November rows are in-sample for that choice. Every available 28-day start is in November. Even the December subset was previously inspected. The weekly lead over NoMatchup reverses on an individual date omission. Keep the model experimental pending new results.
+
+[Historical controls](../src/market_history.py) use prior dates for team and player inputs and the realized schedule through December 19. Player coefficients use earlier seasons. Current-season Depth relies on observed appearances because opening rosters and transactions were unavailable. Persistence uses the gap exactly one horizon earlier when available and averages the two parents otherwise. The matchup, minutes and injury variants reproduce older experiments and differ from the new live feeds. Neither the saved sportsbook pairing nor this replay proves that an order could have been filled.
+
+Run `make verify` to check the pinned team-level archive and recompute all displayed scores offline. Rebuilding with `node scripts/market_replay.mjs --build` also needs the pinned private player, injury and December 20 captures plus private/market-11.json and private/market-12.json. The [replay](../scripts/market_replay.mjs) verifies the two original snapshot hashes before using the shared Worker parser. Later downloads change as the archive evolves.
+
 ## Injury reports and starters
 
 The ECC council recommended [Sleeper](https://docs.sleeper.com/) for a private, noncommercial morning snapshot and [NBA.com](https://www.nba.com/termsofuse) for game-specific starters. The Sleeper player map returned NBA records. Its general news clock cannot verify when a particular status changed. The [ESPN injury page](https://www.espn.com/nba/injuries) is a manual check because of [automated access restrictions](https://disneytermsofuse.com/english/). We could not verify a supported free [Real](https://www.realapp.com/) feed. This decision concerns the new injury and lineup inputs. Review source permissions before any commercial or trading use.

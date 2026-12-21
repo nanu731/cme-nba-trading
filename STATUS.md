@@ -1,6 +1,16 @@
-# Project checkpoint · December 20, 2026 UTC
+# Project checkpoint · December 21, 2026 UTC
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](docs/SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
+
+## Market model
+
+Resumed from dfdf16a. The ECC council selected a separate pregame comparison and kept Paired for Daily and Scanner. [Protocol and results](docs/DAILY.md#market-forward-test) cover the November calibration, incomplete coverage and observed roster fallback. Market had the lowest full weekly error but lost the December subset and the four-week comparison. The full four-week replay includes calibration dates. No trade or return inference is supported.
+
+Deployed 5748aff via Wrangler as Worker 6e52dabb and via Cloudflare MCP as [Pages d5892b0a](https://d5892b0a.cme-nba-trading.pages.dev/#backtest). Verified the next alarm at December 21 15:05 UTC and the public pending response. No new paid resource, plan, dependency or cron. The predictor remained read-only at 6d96a35.
+
+109 Python and 82 Node tests passed, both R checks, offline reproduction, local and production Chrome checks at five widths, and five deployed file comparisons. Independent numerical review reproduced 678 outcomes, 540 matched forecasts per new variant and 132 error metrics. The local reader accepted two live saved pairs and excluded a preview. Forward scores and populated states in browser checks used test fixtures.
+
+Next verify the first scheduled Worker capture on December 21 at 6:15 p.m. Eastern, subject to the morning issue and actual schedule. The production cross-Worker read has not yet occurred. Check scored rows on December 28 and January 18 after the results are complete. Preserve the separate morning trial and frozen comparison.
 
 ## Morning injuries and pregame lineups
 

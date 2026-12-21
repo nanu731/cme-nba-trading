@@ -15,7 +15,7 @@ Start with [the daily job](worker/cloud_job.mjs). It collects completed games, f
 | [worker/](worker/) | Cloudflare scheduler, daily models, index checks and scoring |
 | [src/](src/) | Python models, historical studies, data preparation and deployment tools |
 | [web/](web/) | Public dashboard, browser calculations and published snapshots |
-| [scripts/](scripts/) | R source checks and local Node.js paper trading tools |
+| [scripts/](scripts/) | R source checks, Market replay and paper trading tools |
 | [data/](data/) | Frozen inputs, dated forecasts and backtest results |
 | [tests/](tests/) | [Python](tests/python/), [Node.js](tests/node/), [R](tests/r/) and [browser](tests/browser/) checks |
 | [docs/](docs/) | Research, operating procedures, model comparisons and [investor studies](docs/investors/) |
@@ -28,6 +28,7 @@ Run the commands below from the repository root. Keep local captures and journal
 - [Scanner](https://cme-nba-trading.pages.dev/#scanner) ranks all teams with a bid, ask and explicit costs for one fixing. Switch between 1–7 and 8–28 days, then sort by long, short or the better side. Select a team to see the [historical range by games remaining](docs/RANGES.md), then enter costs and a quote for the break-even pace, both sides of a miss and a warning when opposing positions repeat a shared risk. The [investor research](docs/investors/INVESTORS.md) explains the assumptions.
 - [Index checks](https://cme-nba-trading.pages.dev/#checks) show the arithmetic behind each estimate and whether an official comparison is possible. [Calendar](https://cme-nba-trading.pages.dev/#calendar) isolates the games between two hypothetical settlement dates.
 - [Archive](https://cme-nba-trading.pages.dev/#outlook) includes the price calculator. A buyer pays the ask and a seller receives the bid. The calculator uses the entered costs and slippage. Each point is worth $0.10 on a Micro or $10 on a standard contract.
+- [Market](docs/DAILY.md#market-forward-test) revises today’s scheduled game using a saved pregame moneyline. [Forward](https://cme-nba-trading.pages.dev/#forward) tracks it separately from the morning trial. [Matched games](data/market_windows.csv) include the gaps.
 - [Backtest](https://cme-nba-trading.pages.dev/#backtest) compares player and team forecasts, including [rosters, minutes and recent trades](docs/DEPTH.md) across six four-week periods. [Forward](https://cme-nba-trading.pages.dev/#forward) shows the [daily three-model trial](docs/DAILY.md#rolling-forward-test) for all 30 teams and separately pairs the 60 sealed Rotation forecasts with the original Paired predictions made before play.
 
 ## Verify a checkout
@@ -57,6 +58,7 @@ For a local preview, serve the checked-in snapshots with `python3 -m http.server
 | Component | Entry points | Responsibility |
 | --- | --- | --- |
 | Collection | [cloud_data.mjs](worker/cloud_data.mjs) | Match schedules and team boxes, validate final scores and reject incomplete games |
+| Market | [Input checks](worker/cloud_market.mjs), [trial](worker/cloud_market_trial.mjs), [controls](src/market_history.py), [replay](scripts/market_replay.mjs) | Compare pregame probabilities on the same team windows |
 | Forecasts | [cloud_model.mjs](worker/cloud_model.mjs), [cloud_model_seed.py](src/cloud_model_seed.py) | Combine frozen prior seasons with current games and estimate uncertainty |
 | Evaluation | [cloud_score.mjs](worker/cloud_score.mjs), [cloud_index.mjs](worker/cloud_index.mjs) | Score closed windows and check reconstructed levels against licensed releases when available |
 | Manual scenarios | [scanner.mjs](web/scanner.mjs), [scan-view.mjs](web/scan-view.mjs), [pricing.mjs](web/pricing.mjs) | Match the forecast to the reconstructed close, estimate both sides through fixing and keep quotes in page memory only |
