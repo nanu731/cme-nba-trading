@@ -159,6 +159,27 @@
             <p class="note" id="scanDates"></p>
             <p class="note" id="scanRisk" hidden>Check the scoring rules. A filing mentions a change on Dec 31, 2026. We haven’t confirmed how it affects these estimates.</p>
           </div>
+          <details class="paper scanSetup" id="watchDesk">
+            <summary>My watchlist &amp; market depth</summary>
+            <p class="note">Pick teams to revisit in this tab. Choose a pinned team to jump to its quote. Reloading clears the list.</p>
+            <div class="watchControls">
+              <label>Team<select id="watchTeam"></select></label>
+              <button type="button" class="primary" id="watchToggle">Pin team</button>
+            </div>
+            <div id="pins" aria-label="Pinned teams" role="group"></div>
+            <div class="bookView">
+              <div>
+                <label for="levels">Manual depth · bid price, bid size, ask price, ask size</label>
+                <textarea id="levels" rows="4" autocomplete="off" spellcheck="false" aria-describedby="depthHelp"></textarea>
+                <p class="note" id="depthHelp">Use only permitted or hypothetical levels. One row per pair, best prices first. Use whole numbers separated by spaces. Changing the team or contract clears the chart. This won’t change rankings or record trades.</p>
+              </div>
+              <div>
+                <p id="bookSummary" role="status"></p>
+                <div id="ladder"></div>
+                <p class="note">Longer bars mean more contracts at that price. Large orders could reach the next price or go unfilled.</p>
+              </div>
+            </div>
+          </details>
           <div id="scanBooks">
             <section class="paper" id="scanEntry" aria-labelledby="quoteHead">
               <div class="scanHead">

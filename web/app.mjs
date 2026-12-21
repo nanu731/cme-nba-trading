@@ -785,6 +785,10 @@ function dailyForecast(){
     '<p><strong>'+(missing?log.skipped+' missing quotes':log.skipped+' skipped')+' · '+log.decisions+' decisions'+(missing?' · 0 fills':'')+'</strong></p>'+
     (missing?'<p><strong>Why we skipped these trades.</strong> We don’t have permission to record live prices. Without them, we can’t tell whether a trade would cover its costs.</p>':'')+
     '<p>'+log.scored+' decisions scored to date. '+(log.scored===0?'Net result unknown.':'')+'</p>'+
+    (missing?'<details class="readiness"><summary>Portfolio &amp; risk</summary>'+
+      '<p>Forecasts for '+rows.length+' teams. No live quote feed or broker connection. The next step is to match permitted prices and sizes to each expiry.</p>'+
+      '<dl><dt>Net profit or loss</dt><dd>Unknown</dd><dt>Open exposure</dt><dd>Unavailable</dd><dt>Worst drawdown</dt><dd>Unknown</dd></dl>'+
+      '<p>Drawdown measures the drop from a portfolio high. We need a history of valued positions to measure it. No result here means we can’t tell, even if a scanner estimate looks profitable.</p></details>':'')+
     '<p><a href="#scanner">Rank teams with your own prices →</a></p>'+
     '<p><a href="#checks">View index checks →</a></p>'+
     '<p><a href="#calendar">Compare two fixing dates →</a></p></div>'+
@@ -1026,6 +1030,73 @@ function priceTest(event) {
       (dated?' We haven’t tested a range for these dates.':model?' The range covers uncertainty about games only. No listed contract ends on this date.':' This calculation uses your estimate alone.')
   } catch(error) { $('#result').textContent=error.message }
 }
+function watchDesk(){
+  const team=$('#watchTeam'), toggle=$('#watchToggle'), pins=$('#pins')
+  const levels=$('#levels'), summary=$('#bookSummary'), chart=$('#ladder')
+  const watched=new Set()
+  for(const code of Object.keys(names).sort((a,b)=>names[a].localeCompare(names[b]))){
+    team.add(new Option(names[code],code))
+  }
+  function draw(){
+    chart.replaceChildren()
+    const raw=levels.value.trim()
+    if(!raw){
+      summary.textContent='No levels entered for '+names[team.value]+'.'
+      return
+    }
+    const rows=raw.split(/\n/).map(line=>line.trim().split(/\s+/))
+    let largest=0
+    for(const [i,row] of rows.entries()){
+      if(row.length!==4 || row.some(x=>! /^-?\d+$/.test(x) || !Number.isSafeInteger(Number(x)))){
+        summary.textContent='Use four whole numbers on row '+(i+1)+'.'
+        return
+      }
+      const [bid,buy,ask,sell]=row.map(Number)
+      if(buy<=0 || sell<=0 || bid>=ask || !Number.isSafeInteger(ask-bid) ||
+        (i && (bid>=Number(rows[i-1][0]) || ask<=Number(rows[i-1][2])))){
+        summary.textContent='Check row '+(i+1)+'. Sizes must be positive. Bids must fall and asks rise, with bid below ask.'
+        return
+      }
+      largest=Math.max(largest,buy,sell)
+    }
+    summary.textContent=names[team.value]+' · '+number(rows[0][2]-rows[0][0])+' pt spread'
+    chart.innerHTML=table(['Bid size','Bid','Ask','Ask size'],rows.map(row=>{
+      const [bid,buy,ask,sell]=row.map(Number)
+      const bar=n=>number(n)+'<meter aria-hidden="true" max="'+largest+'" value="'+n+'"></meter>'
+      return [bar(buy),number(bid),number(ask),bar(sell)]
+    }))
+  }
+  function reset(){
+    levels.value=''
+    draw()
+    toggle.textContent=watched.has(team.value)?'Unpin team':'Pin team'
+    for(const pin of pins.children) pin.disabled=!$('#scanDate').value
+    levels.disabled=!$('#scanDate').value
+    if(levels.disabled) summary.textContent='Choose a fixing date first.'
+  }
+  toggle.onclick=()=>{
+    const code=team.value
+    if(watched.has(code)) watched.delete(code)
+    else watched.add(code)
+    pins.replaceChildren()
+    for(const key of watched){
+      const pin=document.createElement('button')
+      pin.type='button'
+      pin.innerHTML=club(key)
+      pin.disabled=!$('#scanDate').value
+      pin.onclick=()=>{
+        if(team.value!==key){team.value=key;reset()}
+        $('#bid-'+key).focus()
+      }
+      pins.append(pin)
+    }
+    toggle.textContent=watched.has(code)?'Unpin team':'Pin team'
+  }
+  levels.oninput=draw
+  for(const el of [team,$('#scanDate'),$('#scanPeriod'),$('#scanProduct')]) el.addEventListener('change',reset)
+  reset()
+}
+
 function listen(){
   setInterval(checkFreshness,60000)
   document.addEventListener('visibilitychange',checkFreshness)
@@ -1141,6 +1212,7 @@ async function load(){
     listen()
     loadChecks().then(()=>{
       refreshScan=mountScanner(daily,checks,{club,day,label,labelISO,number,signed,usd,sign,eastern})
+      watchDesk()
     })
     $('#load').hidden=true
   } catch {
