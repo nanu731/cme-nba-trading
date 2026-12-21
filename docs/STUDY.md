@@ -81,3 +81,19 @@ The same audit matches Rotation and Depth on issue date, team, games and actual 
 | 28 days | 180 | 468.73 | 474.44 | 469.96 | 470.16 |
 
 The tiny weekly gain reversed at four weeks. Keep the existing forward rules. These are retrospective combinations of archived forecasts, with no new injury information and no independent profit sample.
+
+### Distance and local clocks
+
+For 2025–26 the audit uses one representative airport per scheduled host market. Coordinates come from the public-domain [OurAirports table](https://ourairports.com/data/) rounded to four decimals. It estimates great-circle distance between consecutive games with a 6,371 km Earth radius. Clock shifts compare both IANA time zones at 18:00 UTC on the second game date so a seasonal clock change alone cannot create a trip. First games, neutral games and the following legs remain unknown.
+
+| Schedule proxy | Team-games | 7-day game MAE | 28-day game MAE |
+| --- | ---: | ---: | ---: |
+| Same airport | 698 | 81.54 | 82.84 |
+| Different airport under 1,500 km | 1,121 | 83.66 | 84.30 |
+| At least 1,500 km | 487 | 84.26 | 85.22 |
+| Unknown | 48 | 87.38 | 87.83 |
+| Clock ahead | 394 | 83.99 | 84.53 |
+| Clock behind | 407 | 84.47 | 85.51 |
+| Same offset | 807 | 83.46 | 84.13 |
+
+The final three rows regroup only different-airport legs. Each error compares a frozen forecast for one game against its actual contribution. The 1,500 km split is exploratory. Errors were slightly higher on long legs. Teams, opponents, rest and home advantage differ across groups. The archive lacks actual itineraries, return trips and circadian adaptation. Keep production weights unchanged.

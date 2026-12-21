@@ -20,7 +20,7 @@ class ScheduleAuditTests(unittest.TestCase):
         row = dict(start="2024-10-08", team="BOS", games=1, actual=3, Paired=5,
                    Adjusted=1, fixtures=[dict(date="2024-10-08", opp="DEN",
                                               venue=1, rest=-1, Paired=5)])
-        scores = {("2024-10-08", "BOS"): (3, "unknown")}
+        scores = {("2024-10-08", "BOS"): (3, "unknown", None, "BOS")}
         result = audit([prior], [row], scores, 7)
         self.assertEqual(result["teams"]["BOS"]["coverage"], 0)
         self.assertEqual(result["context"]["less rest"]["bias"], 2)
@@ -38,3 +38,15 @@ class ScheduleAuditTests(unittest.TestCase):
             self.assertEqual(result["n"], count)
             self.assertAlmostEqual(result["rmse"]["average"], average, places=2)
             self.assertAlmostEqual(result["rmse"]["halfHealth"], reduced, places=2)
+
+    def test_shared_airport_and_phoenix_dst(self):
+        from schedule_audit import AIRPORTS, route
+        from ingest import TEAMS
+
+        self.assertEqual(set(AIRPORTS), set(TEAMS))
+        self.assertEqual(route("LAL", "LAC", "2026-01-10"), (0, 0))
+        km, winter = route("PHX", "LAL", "2026-01-10")
+        self.assertTrue(570 < km < 620)
+        self.assertEqual(winter, -1)
+        self.assertEqual(route("PHX", "LAL", "2026-03-10"), (km, 0))
+        self.assertEqual(route("LAL", "PHX", "2026-01-10"), (km, 1))
