@@ -66,6 +66,15 @@
           </table>
           <p>With 14 games, about 28 in 100 results fell outside. That’s more than we aimed for. Some games appear in several forecasts. We skip counts above 14 because we lack enough examples. Daily keeps its original ranges.</p>
         </div>
+        <details open id="market">
+          <summary>Can pregame odds improve a team forecast?</summary>
+          <p>On <a href="/#forward">Forward</a>, Market revises the first game in a 7-day or 28-day forecast when a team plays that day. Paired still supplies every later game. We compare errors on the same teams and start dates. Daily and Scanner keep their morning estimates.</p>
+          <p>About 45 minutes before tipoff, Courtline looks for a DraftKings moneyline for each team and a DARKO player forecast saved together by Upset Watch 50 to 60 minutes before tipoff. We can verify when the pair was saved. The sportsbook’s original quote time is unknown. Missing or tied prices leave a gap.</p>
+          <p>We convert the odds into two implied win chances and divide each by their sum so they add up to 100%. Both teams start at the average of their two Paired game forecasts. For every percentage point above 50%, Market adds two index points to that team and subtracts two from its opponent. DARKO uses the player model’s chance instead. Mix averages the two chances before applying the same rule.</p>
+          <p>The <a href="/#backtest">replay</a> uses games through December 19, 2026. We rounded the slope fitted on November games to 200 points per unit of probability. Those games also appear in the rankings. The separate December check covers weekly starts only. No full four-week window beginning in December had ended yet.</p>
+          <p>These comparisons are exploratory. Pregame models have later information, adjacent windows share results and only some games had both inputs. We reconstructed the schedule after the games. Depth used players’ past appearances in 2026–27 because complete opening rosters and transactions were unavailable.</p>
+          <p>Several rows track earlier studies. Team repeats Paired and Selected repeats Rotation. Half averages them. Blend uses Depth for a week and three parts Depth to one part Rotation for four weeks. The Silent versions switch off injury reports when making the forecast. NoReports also leaves reports out of training.</p>
+        </details>
         <details open id="availability">
           <summary>Did morning injury reports help?</summary>
           <p>A little. We replayed 1,800 forecasts with and without that morning’s NBA reports. Each pair used the same training history. If a player was out, Rotation split his minutes among teammates. Persistence used the revised forecast and its own previous comparison with Paired.</p>
@@ -82,7 +91,7 @@
           <p>Each gain was under 0.2%. In 2024–25 both four-week forecasts got worse. We’d already seen both seasons. The archive can’t tell us whether today’s sources arrive in time, whether confirmed starters help or whether a trade would make money.</p>
           <p><strong>What we check now.</strong> We check <a href="https://sleeper.com/">Sleeper</a> once a day. We accept news up to 48 hours old for today’s games. That clock tracks general player news. It can’t tell us when an injury happened or when the status changed. Forward shows when we checked.</p>
           <p>We use confirmed lineups from <a href="https://www.nba.com/">NBA.com</a>. Expected starters don’t change the forecast. If we can’t match all five, we skip the starting group adjustment. Confirmed inactive players still sit out. If fewer than five players remain, we keep the original minutes.</p>
-          <p>On <a href="/#forward">Forward</a>, choose Morning team news to see which teams had adjustments. Pregame preview aims to check NBA.com again ten minutes before tipoff. It keeps the morning Sleeper snapshot. Only the morning forecasts count toward scores. You can cross-check <a href="https://www.espn.com/nba/injuries">ESPN</a> and <a href="https://www.realapp.com/">Real</a> by hand.</p>
+          <p>On <a href="/#forward">Forward</a>, choose Morning team news to see which teams had adjustments. Pregame preview aims to check NBA.com again ten minutes before tipoff. It keeps the morning Sleeper snapshot. These previews stay out of the morning scores. You can cross-check <a href="https://www.espn.com/nba/injuries">ESPN</a> and <a href="https://www.realapp.com/">Real</a> by hand.</p>
         </details>
         <details open id="persistence">
           <summary>Should we mix the models?</summary>

@@ -81,7 +81,7 @@
       <details class="guide" data-guide="#forward" hidden>
         <summary>Why save a prediction before the games?</summary>
         <div>
-          <p><strong>Keep the original guess</strong>We saved each prediction before the first game so we can’t change the answer after seeing the scores.</p>
+          <p><strong>Compare the timing</strong>We save the morning forecasts before the first game. Market uses later information about each matchup and gets its own score.</p>
           <p><strong>Read a row</strong>Paired looks at team history. Rotation looks at who plays. Persistence averages their guesses unless Rotation is higher twice or lower twice, one forecast window apart. Then it goes with Rotation.</p>
           <p><strong>Wait for results</strong>After the games, check how far off we were. Even a perfect guess can lose money if you paid too much for the contract.</p>
         </div>
@@ -89,7 +89,7 @@
       <details class="guide" data-guide="#backtest" hidden>
         <summary>How can I tell if a forecast was useful?</summary>
         <div>
-          <p><strong>Compare with zero</strong>Could we beat a guess of zero change? That’s the Flat row. We used one season to pick a model (Validation) and another to see how it did (Test). Smaller errors win.</p>
+          <p><strong>Compare the same games</strong>The first table ranks models on games with saved pregame odds. The original study below used separate seasons to pick a model and test it. Compare errors within each table.</p>
           <p><strong>Measure a miss</strong>If we guessed +30 and got +10, we missed by 20. MAE is how far off we were on average. RMSE counts big misses more heavily. Positive bias means we tended to guess too high.</p>
           <p><strong>Check consistency</strong>Would a different model win if you left out one week or one 28-day stretch? We call each stretch a block. Coverage tells you how often the range caught the result, regardless of whether a trade would’ve made money.</p>
         </div>
@@ -201,6 +201,9 @@
         </div>
       </section>
       <section id="backtest" hidden></section>
+      <section id="marketTrial" class="paper" aria-label="Pregame market comparison" hidden>
+        <p class="ahead" role="status">Checking pregame forecasts…</p>
+      </section>
       <section id="trial" class="paper" aria-label="Daily forward comparisons" hidden>
         <p class="ahead" role="status">Checking the daily comparison…</p>
       </section>

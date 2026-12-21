@@ -340,11 +340,12 @@ async function run() {
     await waiting.goto(new URL('#forward',url).href)
     await waiting.locator('#trial h2').waitFor()
     assert.match(await waiting.locator('#trial').innerText(),/First run scheduled for Dec 21, 2026/)
+    assert.match(await waiting.locator('#marketTrial').innerText(),/Waiting for the first pregame check/)
     await waiting.route('**/trial.json',r=>r.fulfill({status:404}))
     await waiting.reload()
     await waiting.locator('#trial a').waitFor()
+    assert.match(await waiting.locator('#marketTrial').innerText(),/comparison unavailable/)
     assert.equal(await waiting.locator('#forward tbody tr').count(),30)
-    await waiting.close()
     // Simulate a matured daily comparison without altering the original sealed study.
     const clubs=fn=>Object.fromEntries(Object.keys(names).map(code=>[code,fn()]))
     const points={games:3,Paired:8,Rotation:12,Persistence:10}
@@ -357,6 +358,24 @@ async function run() {
         byTeam:clubs(()=>metrics),latest:{start:'2026-12-28',teams:clubs(()=>({...points,actual:10}))}},
       28:{due:'2027-02-01',teams:null,pending:14,blocked:0,scored:0},
     }}
+    const marketRow={games:3,at:'2027-01-04T23:15:00Z',Paired:8}
+    const pair={ATL:{...marketRow,opp:'BOS',Market:18,DARKO:14,Mix:16},
+      BOS:{...marketRow,opp:'ATL',Market:-2,DARKO:2,Mix:0}}
+    const score=rmse=>({rmse,mae:rmse})
+    const results={Market:score(3),Paired:score(6),DARKO:score(1),Mix:score(2)}
+    trial.market={scheduled:3,checked:2,windows:{
+      7:{due:'2027-01-11',teams:pair,pending:2,blocked:0,scored:2,matched:2,results,
+        common:{...results,Rotation:score(4),Persistence:score(5)}},
+      28:{due:'2027-02-01',teams:pair,pending:2,blocked:0,scored:0,matched:0,results:null,common:null}
+    }}
+    const brokenPair=structuredClone(trial)
+    delete brokenPair.market.windows[7].teams.BOS
+    await waiting.route('**/trial.json',r=>r.fulfill({json:brokenPair}))
+    await waiting.reload()
+    await waiting.locator('#trial select').waitFor()
+    assert.match(await waiting.locator('#marketTrial').innerText(),/comparison unavailable/)
+    assert.equal(await waiting.locator('#marketTrial table').count(),0)
+    await waiting.close()
     await page.route('**/trial.json',r=>r.fulfill({json:trial}))
     await find('nav a[href="#forward"]').click()
     await find('#forward tbody').waitFor()
@@ -365,7 +384,15 @@ async function run() {
     const rotation=require('../../web/rotation.json')
     for(const n of [7,28]){
       await find('[data-days="'+n+'"]').click()
+      await find('#marketTrial .scroll').waitFor()
+      assert.match(await find('#marketTrial').innerText(),/2 of 3 games checked. 1 with a saved pair/)
+      assert.equal(await find('#marketTrial .scroll tbody tr').count(),2)
+      assert.deepEqual(await find('#marketTrial .scroll tbody tr').first().locator('td').allTextContents().then(r=>r.slice(3)),
+        ['+8','+18','+14','+16'])
       if(n===7){
+        assert.deepEqual(await find('#marketTrial > table tbody tr').first().locator('td').allTextContents(),['DARKO','1.00','1.00'])
+        await find('#marketTrial summary').click()
+        assert.equal(await find('#marketTrial details tbody tr').count(),6)
         await find('#trial select').waitFor()
         assert.match(await find('#trial').innerText(),/through Jan 2, 2027/)
         assert.equal(await find('#trial .scroll tbody tr').count(),30)
@@ -383,6 +410,8 @@ async function run() {
           assert.deepEqual(await find('#trial .scroll tbody tr').first().locator('td:not(:first-child)').allTextContents(),['2','2','0'])
         }
       }else{
+        assert.match(await find('#marketTrial').innerText(),/0 scored/)
+        assert.equal(await find('#marketTrial > table').count(),0)
         await find('#trial select').waitFor({state:'detached'})
         assert.match(await find('#trial').innerText(),/No complete set/)
         assert.equal(await find('#trial table').count(),0)
@@ -401,7 +430,16 @@ async function run() {
       assert.match(await find('#backtest').innerText(), n===7?/13 \/ 24/:/Adjusted wins by 2.43/)
       const stats=rotation[n]
       const depth=require('../../web/depth.json')[n]
-      assert.equal(await find('#backtest > .paper').count(),6)
+      assert.equal(await find('#backtest > .paper').count(),7)
+      const market=require('../../web/market.json')[n]
+      assert.match(await find('#marketReplay').innerText(),new RegExp(market.games+' of '+market.eligible+' games'))
+      const ranked=Object.entries(market.models).sort((a,b)=>a[1].rmse-b[1].rmse)
+      assert.deepEqual(await find('#marketRanks tbody tr').evaluateAll(rows=>rows.map(r=>[...r.cells].map(c=>c.textContent))),
+        ranked.map(([name,m])=>[name,m.rmse.toFixed(2),m.mae.toFixed(2)]))
+      if(n===7){
+        await find('#marketReplay summary').click()
+        assert.equal(await find('#marketReplay details tbody tr').count(),Object.keys(market.december.models).length)
+      }else assert.match(await find('#marketReplay').innerText(),/No full 28-day window/)
       assert.equal(await find('#depthModels tbody tr').nth(1).locator('td').nth(2).innerText(),depth.models.Depth.rmse.toFixed(2))
       assert.equal(await find('#depthCheck svg').count(),6)
       assert.match(await find('#depthCheck').innerText(),new RegExp(depth.wins+' of '+depth.blocks))
@@ -437,6 +475,7 @@ async function run() {
         }
         if(hash==='#backtest') assert(await find('#rotationModels').evaluate(el=>el.scrollWidth<=el.clientWidth),width+' player models')
         if(hash==='#backtest') assert(await find('#depthModels').evaluate(el=>el.scrollWidth<=el.clientWidth),width+' roster models')
+        if(hash==='#backtest') assert(await find('#marketRanks').evaluate(el=>el.scrollWidth<=el.clientWidth),width+' market models')
         await guide.locator('summary').press('Space')
         assert(await guide.locator('p').first().isHidden())
         if(hash==='#daily') assert(await find('#daily .scroll').evaluate(el=>el.scrollWidth<=el.clientWidth))
@@ -460,6 +499,7 @@ async function run() {
     await find('#board').waitFor()
     await find('nav a[href="/research.html"]').click()
     assert.match(await find('#gameCounts').innerText(),/196 of 271/)
+    assert.match(await find('#market').innerText(),/each by their sum/)
     assert.match(await find('#persistence').innerText(),/464\.33/)
     assert.match(await find('#investors').innerText(),/−0\.974/)
     await find('details').first().waitFor()
@@ -508,6 +548,7 @@ async function run() {
     await find('#teamName').waitFor()
     assert.deepEqual(errors,[])
     await page.route('**/rotation-forward.json',r=>r.fulfill({json:{}}))
+    await page.route('**/market.json',r=>r.fulfill({json:{7:{games:3,eligible:1},28:{models:{}}}}))
     await page.route('**/trial.json',r=>r.fulfill({json:{windows:{7:{},28:{}}}}))
     await page.route('**/depth.json',r=>r.fulfill({json:{7:{n:720,blocks:24}}}))
     await page.route('**/rotation.json',r=>r.fulfill({json:{7:{n:720,blocks:24}}}))
@@ -523,6 +564,7 @@ async function run() {
     await find('#backtest h2').first().waitFor()
     assert.match(await find('#backtest').innerText(),/comparison is unavailable/)
     assert.match(await find('#backtest').innerText(),/Roster test unavailable/)
+    assert.match(await find('#backtest').innerText(),/Market replay unavailable/)
     assert.deepEqual(errors,[])
     const damaged=structuredClone(study)
     delete damaged.teams[1][7].low

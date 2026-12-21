@@ -33,7 +33,7 @@ const paper = $('#scenario')
 const form = $('#quote')
 const search = $('.search input')
 let data, issued, daily, comparisons, team, sort = 'estimate', direction = -1, panel = 'games'
-let rotation, depth, playerIssue, forwardScores
+let rotation, depth, playerIssue, forwardScores, marketHistory
 let days = new URLSearchParams(location.search).get('forecast')==='28'?28:7
 let lastScenario
 let compareDaily=false
@@ -282,10 +282,53 @@ function rotationPanel(report) {
     '<p>Paired still powers the scanner. <a href="#forward">Compare both models on new games</a>.</p></div></div>'
 }
 
+const marketModels=['Paired','Market','DARKO','Mix']
+const morningModels=[...marketModels,'Rotation','Persistence']
+const replayModels=[...morningModels,'Flat','Form','Adjusted','Drift','NoReports','NoMatchup','Team',
+  'Selected','Half','Depth','NoMoves','NoHealth','Roster','Blend','RotationSilent','PersistenceSilent']
+const count=v=>Number.isSafeInteger(v)&&v>=0
+function validScores(scores,required=marketModels){
+  return Object.keys(scores??{}).length===required.length && required.every(m=>
+    [scores[m]?.rmse,scores[m]?.mae].every(v=>Number.isFinite(v)&&v>=0))
+}
+
+function rankedScores(scores){
+  return table(['Model','RMSE','MAE'],Object.entries(scores).sort((a,b)=>a[1].rmse-b[1].rmse)
+    .map(([m,s])=>[m,s.rmse.toFixed(2),s.mae.toFixed(2)]))
+}
+
+function marketPanel(){
+  const r=marketHistory?.[days],dec=r?.december
+  const complete=s=>count(s?.games) && count(s.dates) && s.dates>0 && s.dates<=s.games && validScores(s.models,replayModels)
+  if(!complete(r) || !count(r.eligible) || r.games>r.eligible ||
+     (days===7 && (!complete(dec) || dec.games>r.games || dec.dates>r.dates)) ||
+     (days===28 && dec!==null))
+    return '<div class="paper wide"><div><h2>Market replay unavailable</h2><p><a href="/research.html#market">How the comparison works</a></p></div></div>'
+  const comparison=s=>{
+    const scores=Object.values(s.models),value=s.models.Market.rmse
+    const rank=1+scores.filter(m=>m.rmse<value).length
+    return 'Market ranked '+rank+' of '+scores.length+' rows by RMSE. Market '+value.toFixed(2)+' · Paired '+s.models.Paired.rmse.toFixed(2)+' points.'
+  }
+  return '<div class="paper wide" id="marketReplay"><div><p class="kicker">Exploratory replay · 2026–27</p>'+
+    '<h2>Do pregame odds improve the '+days+'-day forecast?</h2>'+
+    '<p><strong>'+comparison(r)+'</strong> Lower is better. RMSE gives big misses extra weight. MAE is the average absolute miss.</p>'+
+    '<p>We matched <strong>'+r.games+' of '+r.eligible+' games</strong> across '+r.dates+' start dates. Each game gives us two team forecasts, '+2*r.games+' in all. Overlapping windows reuse games.</p>'+
+    '<p>Market uses DraftKings win chances for the game on day one. DARKO uses a player model. Mix averages the two chances. All three keep Paired for later games.</p>'+
+    '<p>Pregame forecasts use later information. Some model names share the same forecast. Depth uses past appearances because roster records were incomplete.</p>'+
+    '<p>We chose the scale after seeing November results. '+
+    (dec?'For '+dec.games+' games across '+dec.dates+' December starts, <strong>'+comparison(dec)+'</strong>':
+      'No full 28-day window starting in December had closed by the cutoff.')+'</p>'+
+    '<p><a href="/research.html#market">How the replay works</a> · <a href="#forward">Follow new games</a></p></div>'+
+    '<div class="scroll" id="marketRanks" role="region" tabindex="0" aria-label="All matched forecasts, lowest RMSE first">'+
+    rankedScores(r.models)+'</div>'+
+    (dec?'<details class="wide"><summary>December starts only · '+2*dec.games+' team forecasts</summary>'+
+      rankedScores(dec.models)+'</details>':'')+'</div>'
+}
+
 function backtest() {
   const r=data.reports[days]
   const selected=r.models.find(m=>m.name===r.selected),flat=r.models.find(m=>m.name==='Flat')
-  $('#backtest').innerHTML=depthPanel(r)+rotationPanel(r)+'<div class="paper" id="originalModels"><div><h2>Original forecast errors in points</h2>'+
+  $('#backtest').innerHTML=marketPanel()+depthPanel(r)+rotationPanel(r)+'<div class="paper" id="originalModels"><div><h2>Original forecast errors in points</h2>'+
     '<p>Selected by lowest 2024–25 validation error. The 2025–26 test covers '+r.n+' team forecasts in '+r.blocks+' complete '+days+'-day blocks.</p></div>'+
     '<div class="scroll" tabindex="0" role="region" aria-label="Model comparison, scroll horizontally for all columns">'+
     table(['Model','Validation RMSE','Test RMSE','Test MAE','Bias'],r.models.map(m=>[m.name,number(m.validation,2),number(m.rmse,2),number(m.mae,2),signed(m.bias,2)]))+
@@ -301,6 +344,41 @@ function backtest() {
   $('#originalModels tbody').rows[r.models.indexOf(selected)].className='highlight'
 }
 
+const stamp=at=>typeof at==='string' && Number.isFinite(Date.parse(at))?
+  new Date(at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})+' ET':'—'
+
+function pregamePanel(trial){
+  const m=trial?.market,w=m?.windows?.[days]
+  const intro='<div class="ahead"><h2>Market · '+days+' days</h2>'+
+    '<p>About 45 minutes before tipoff, we check for DraftKings odds and a DARKO player forecast saved 50–60 minutes before the game. '+
+    'Only today’s game changes. Mix averages the two win chances. <a href="/research.html#market">How we get index points</a></p>'
+  if(trial?.pending===true)return intro+'<p>Waiting for the first pregame check. No forecasts scored yet.</p></div>'
+  const rows=Object.entries(w?.teams??{})
+  const valid=([code,r])=>Object.hasOwn(names,code) && Object.hasOwn(names,r?.opp) && code!==r.opp &&
+    w.teams[r.opp]?.opp===code && w.teams[r.opp].at===r.at && stamp(r.at)!=='—' && eastern.format(new Date(r.at))===trial.start &&
+    count(r.games) && r.games>0 && marketModels.every(k=>Number.isFinite(r[k]))
+  if(!w || !w.teams || typeof w.teams!=='object' || Array.isArray(w.teams) || !Number.isFinite(day(trial.start)) ||
+     ![m.scheduled,m.checked,w.pending,w.blocked,w.scored,w.matched].every(count) ||
+     m.checked>m.scheduled || rows.length>2*m.checked || !rows.every(valid) || w.matched>w.scored ||
+     [w.pending,w.matched,w.scored].some(n=>n%2) || rows.length>w.pending ||
+     (w.due===null?rows.length:day(w.due)!==day(trial.start)+days) ||
+     (w.scored && !validScores(w.results)) || (w.matched && !validScores(w.common,morningModels)))
+    return intro+'<p>Pregame comparison unavailable. Reload to check again.</p></div>'
+  const today=rows.length?'<div class="scroll" role="region" tabindex="0" aria-label="Pregame forecasts in index points">'+
+    table(['Team','Opponent','Saved',...marketModels],rows.map(([code,r])=>
+      [club(code),club(r.opp),stamp(r.at),...marketModels.map(k=>signed(r[k]))]))+'</div>':''
+  return intro+'<p>'+label(day(trial.start),true)+' · '+m.checked+' of '+m.scheduled+' games checked. '+
+    (w.due?rows.length/2+' with a saved pair. '+(rows.length?'First check for results on '+label(day(w.due),true)+'.':
+      'No matched forecasts yet.'):'No full '+days+'-day window left this season.')+'</p></div>'+today+
+    '<div class="ahead"><h3>Errors on the same team forecasts</h3>'+
+    '<p>'+w.scored+' scored · '+w.pending+' pending · '+w.blocked+' dates blocked. '+
+    (w.scored?'Lower is better. RMSE gives big misses more weight. MAE is the average absolute miss.':
+      'We need the full window of verified results before we can score it.')+'</p></div>'+
+    (w.scored?rankedScores(w.results):'')+
+    (w.matched?'<details><summary>Compare with morning models · '+w.matched+' matched forecasts</summary>'+
+      rankedScores(w.common)+'</details>':'')
+}
+
 let trialRequest
 async function showTrial(){
   const panel=$('#trial')
@@ -308,6 +386,7 @@ async function showTrial(){
     '<a href="/research.html#availability">How we use Sleeper and NBA.com</a></p>'
   trialRequest??=snapshot('trial.json')
   const trial=await trialRequest
+  $('#marketTrial').innerHTML=pregamePanel(trial)
   if(trial?.pending===true && Number.isFinite(day(trial.start))){
     panel.innerHTML='<div class="ahead"><h2>Daily comparison · '+days+' days</h2><p>First run scheduled for '+
       label(day(trial.start),true)+'. No matched forecasts yet.</p>'+newsGuide+'</div>'
@@ -316,7 +395,6 @@ async function showTrial(){
   const w=trial?.windows?.[days]
   const models=['Paired','Rotation','Persistence']
   const codes=Object.keys(names).sort((a,b)=>names[a].localeCompare(names[b]))
-  const count=v=>Number.isSafeInteger(v)&&v>=0
   const valid=row=>count(row?.games)&&models.every(m=>Number.isFinite(row[m]))
   const errors=row=>['rmse','mae'].every(key=>models.every(m=>{
     const v=row?.[key]?.[m]
@@ -333,8 +411,6 @@ async function showTrial(){
   if(w.teams)options.push(['forecast','Forecasts'])
   const matched=w.scored && models.every(m=>Number.isFinite(w.controlRmse?.[m])&&w.controlRmse[m]>=0)
   const news=trial.availability
-  const stamp=at=>typeof at==='string' && Number.isFinite(Date.parse(at))?
-    new Date(at).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})+' ET':'—'
   if(w.teams && news?.teams)options.push(['news','Morning team news'],['preview','Pregame preview'])
   if(w.scored)options.push(['latest','Last scored'],['mae','Average miss'],['rmse','RMSE'])
   const status=w.teams?'Forecasts start '+label(day(trial.start),true)+'. First check '+label(day(w.due),true)+'.':
@@ -660,6 +736,7 @@ function refresh(){
   if (paper.open) paper.close()
   for (const id of ['#daily','#outlook','#forward','#backtest','#calendar','#checks','#scanner']) $(id).hidden=id!==view
   $('#trial').hidden=view!=='#forward'
+  $('#marketTrial').hidden=view!=='#forward'
   for (const guide of $$('[data-guide]')) guide.hidden=guide.dataset.guide!==view
   $('.switch').hidden=view==='#calendar'||view==='#checks'||view==='#scanner'
   checkFreshness()
@@ -801,11 +878,12 @@ async function snapshot(name){
 async function load(){
   try {
     loadStatus()
-    const [study,rows,issue,forward,history,players,rosters]=await Promise.all(
-      ['study.json','comparisons.json','daily.json','issued.json','rotation.json','rotation-forward.json','depth.json'].map(snapshot))
+    const [study,rows,issue,forward,history,players,rosters,market]=await Promise.all(
+      ['study.json','comparisons.json','daily.json','issued.json','rotation.json','rotation-forward.json','depth.json','market.json'].map(snapshot))
     data=study
     rotation=history
     depth=rosters
+    marketHistory=market
     if (Array.isArray(rows) && rows.every(r=>r && typeof r==='object')) comparisons=rows
     try {
       if(completeDaily(issue)) daily=issue

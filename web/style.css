@@ -153,6 +153,21 @@ figcaption span:last-child:before {height:9px;width:8px;border-block:2px solid #
 #backtest summary:hover {text-decoration:underline}
 #backtest details table {margin-top:15px}
 #backtest .scroll {max-height:none;overflow-x:auto;padding:0}
+#marketReplay {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+#backtest #marketRanks {max-height:410px;padding:0;border-left:1px solid var(--line)}
+#backtest #marketRanks table {min-width:0}
+#marketReplay tbody tr:first-child {background:var(--tint);font-weight:600}
+#marketReplay td {padding-block:9px}
+#marketTrial {margin-bottom:20px}
+#marketTrial .scroll {overflow:auto;white-space:nowrap}
+#marketTrial h3 {font-size:16px}
+#marketTrial summary {padding:16px 22px;cursor:pointer;color:var(--blue)}
+@media(max-width:850px) {
+  #marketReplay {grid-template-columns:minmax(0,1fr)}
+  #marketReplay :is(td,th),#marketTrial :is(td,th) {font-size:12px;padding-inline:6px;overflow-wrap:anywhere}
+  #marketTrial .teamLogo:not([hidden]) + .fullName {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #marketTrial .ahead {padding:16px}
+}
 footer {font-size:12px;flex-wrap:wrap;padding-block:22px 35px}
 footer a {color:var(--muted);text-decoration:underline;text-underline-offset:3px}
 dialog {width:min(94%,528px);padding:24px;max-height:90dvh;overflow:auto;color:var(--ink);overscroll-behavior:contain}
