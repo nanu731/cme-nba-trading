@@ -96,7 +96,7 @@ def _combine(row, rows):
         row["Persistence" + suffix] = row[model] if gap * prior > 0 else (row[model] + row["Paired"]) / 2
 
 
-def _replay(past, season, boxes, reports, changes):
+def _replay(past, season, boxes, reports, changes, *, today_models=()):
     opening = season[0]["date"]
     book, training, minutes = _train(past, boxes, reports, changes, opening)
     events = timeline(season, {})
@@ -130,12 +130,17 @@ def _replay(past, season, boxes, reports, changes):
                        games=len(idx), today=today, Drift=drift * len(idx),
                        **{m: control[m] for m in MODELS},
                        **{m: float(values[idx].sum()) for m, values in estimates.items()})
+            if today_models and today is not None:
+                # Use this horizon's prediction for the opening game only.
+                i, = [i for i in idx if sides[i]["date"] == start]
+                row["opp"] = sides[i]["opp"]
+                row.update({m + "Today": float(estimates[m][i]) for m in today_models})
             _combine(row, rows)
             rows[start, days, team] = row
     return [r for r in rows.values() if r["start"] >= FIRST]
 
 
-def history():
+def history(*, today_models=()):
     """All 30 teams at every closed origin, conditional on the realized schedule."""
     folder = ROOT / "private/records" / CUTOFF
     checked(folder / "audit.json", AUDIT_SHA)
@@ -143,8 +148,13 @@ def history():
     season = frozen_season(folder, issued)
     if any((g["date"] < CUTOFF) != (g[k] is not None) for g in season for k in ("h", "a")):
         raise ValueError("Incomplete season at cutoff")
+    return _replay(daily.previous_seasons(), season, *training_inputs(), today_models=today_models)
+
+
+def training_inputs():
+    """Read the same pinned player, report and roster captures for both fits."""
     boxes = json.loads(checked("private/players.json.gz", PLAYERS_SHA256))
     reports = read_reports(csv.DictReader(checked("private/injuries.csv", INJURIES_SHA256).decode().splitlines()))
     changes = {kind: csv.DictReader(checked("data/" + name, SOURCES[name]).decode().splitlines())
                for kind, name in (("trade", "trades.csv"), ("signing", "signings.csv"), ("opening", "opening.csv"))}
-    return _replay(daily.previous_seasons(), season, boxes, reports, changes)
+    return boxes, reports, changes
