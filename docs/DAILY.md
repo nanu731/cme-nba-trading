@@ -71,6 +71,27 @@ The Worker stores the private morning estimates under `depth/<day>`. A failed de
 
 Run `make verify` for offline reproduction. With the pinned private inputs, `python3 src/blend_study.py --replay` rebuilds the opening-game archive. `python3 src/depth_seed.py` rebuilds the private Worker seed and local reference values. The Worker package excludes those reference values. The trial reuses the existing [SQLite Durable Object](https://developers.cloudflare.com/durable-objects/platform/pricing/), alarm and data requests.
 
+### Matchup weights
+
+Does changing the weights game by game improve accuracy? On the [same 540 team forecasts](../web/matchup.json), Matchup ranked sixth of 31 by RMSE at both horizons. The [replay](../src/matchup_study.py) keeps all 28 previous forecasts and adds three rules. Each shares later games equally among Rotation, Depth and NoMoves. The rules differ only in how they forecast the game on the first day.
+
+- **Matchup** gives Market the favorite’s normalized win probability as its weight. The three player models split the rest. Those closer to Market’s expected difference between the teams get more weight.
+- **Fixed 75%** always gives Market 75% and shares the rest equally among the three player models. This checks whether varying the split helps.
+- **Equal splice** gives Market the entire first game. This checks whether using the player models for that game helps at all.
+
+For each opening forecast, let g be half the difference between the two teams’ index contributions. Market’s weight is the smaller of 1 and 0.5 + |gMarket| / 200, using the original Market scale. A player model’s relative weight is 1 / (1 + |gPlayer − gMarket| / 100). Normalize those three values to share the remaining weight. A 100-point difference halves the relative weight. Swapping teams changes the signs and preserves every weight. The 100-point scale is a design assumption. No coefficients were fitted in this test.
+
+| Horizon | Matched games | Prior leader RMSE | Equal splice | Fixed 75% | Matchup | Matchup MAE |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| 7 days | 184 / 230 | Rotation splice 194.64 | 194.93 | 196.39 | 196.91 | 156.67 |
+| 28 days | 86 / 109 | NoMoves splice 430.14 | 432.55 | 434.98 | 435.47 | 352.60 |
+
+On the 52 matched opening games for December’s seven-day forecasts, NoMoves splice led at 171.17, Equal splice scored 171.65 and Matchup scored 172.93. Matchup never beat Fixed 75% or the original horizon leader in 30 weekly and nine four-week omissions of seven consecutive start dates. These are overlapping sensitivity checks. Every 28-day start was in the November calibration sample. The outcomes had already been inspected, so the rankings support a prospective comparison only.
+
+**ECC council decision.** The architect proposed using favorite strength and model disagreement. The skeptic challenged whether the opener should change forecasts against unrelated opponents. The pragmatist preferred a simple favorite-based weight and equal player shares. The critic favored keeping Market for the whole opener and using agreement to change later games. We restricted dynamic weighting to the opener and included Equal splice to test the strongest fixed alternative. The historical leaders remain the benchmarks. Paired continues to drive Daily and Scanner.
+
+The [Worker](../worker/cloud_market_trial.mjs) uses the existing morning seal and 45-minute pregame check. Forward scores the three new rules and 12 existing live forecasts on complete pairs. The historical ranking includes additional research variants and aliases. A missing side, different weights, stale seal or incomplete forecast withholds the combined score. The first eligible live game will show both projections and the four shares. Unavailable quotes remain gaps. No trade proceeds from this trial.
+
 ## Injury reports and starters
 
 The ECC council recommended [Sleeper](https://docs.sleeper.com/) for a private, noncommercial morning snapshot and [NBA.com](https://www.nba.com/termsofuse) for game-specific starters. The Sleeper player map returned NBA records. Its general news clock cannot verify when a particular status changed. The [ESPN injury page](https://www.espn.com/nba/injuries) is a manual check because of [automated access restrictions](https://disneytermsofuse.com/english/). We could not verify a supported free [Real](https://www.realapp.com/) feed. This decision concerns the new injury and lineup inputs. Review source permissions before any commercial or trading use.

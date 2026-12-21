@@ -2,6 +2,16 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](docs/SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Matchup weighting
+
+Resumed from 2a2582a. The [council decision, rules and scores](docs/DAILY.md#matchup-weights) cover 184 seven-day and 86 four-week opening games. Matchup ranked sixth of 31 twice. Rotation splice and NoMoves splice remain the respective historical leaders. Equal splice placed second twice. Keep Paired on Daily and Scanner and test all three additions prospectively. No return claim follows from index errors.
+
+Worker 5d85dba8 deployed via Wrangler from 2fddcd2. [Pages 3db5d3a0](https://3db5d3a0.cme-nba-trading.pages.dev/#backtest) deployed via Cloudflare MCP from c71e590. The existing alarm is set for December 21 at 15:05 UTC. Six public assets matched local files. The trial feed was pending as expected. No new service, fee, dependency or alarm. NBA Match Predictor remained read-only.
+
+118 Python and 94 Node tests passed, both R audits and offline reproduction. The Worker reproduced all 15 matched scores for both horizons and both weekly subsets. Independent decimal arithmetic checked the additional forecasts. Both Chrome suites passed locally and in production at five widths. Additional local checks covered touch, tab focus, reduced motion, grayscale, the accessibility tree, 200% root text, no-script access and return navigation. A fresh agent review prompted the explicit runner-up and coverage explanation. Populated live views used fixtures. Physical devices, screen reader speech and human usability were not tested.
+
+Next verify the first live pair after the scheduled December 21 pregame check, subject to source availability. Inspect both sides for identical weights and 15 forecasts each. Watch for first possible scores on December 28 and January 18. Keep missing inputs as gaps.
+
 ## Market with player models
 
 Resumed from 6db3eb2. The [matched comparison](docs/DAILY.md#market-with-player-models) ranks six combinations alongside all 22 earlier forecasts. Rotation splice led at seven days and NoMoves splice led at 28. The ECC council favored keeping Paired on Daily and Scanner while running all six forward. The weekly leader changes on December starts and two of the 30 weekly omission checks. All four-week starts overlap November calibration. No evidence of trading returns.
