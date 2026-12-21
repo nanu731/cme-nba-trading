@@ -107,7 +107,7 @@ test('all combinations require a matching morning seal for both teams and score 
       assert.equal(w.pending,2)
       assert.deepEqual(w.blends,{scored:0,results:null})
       assert.deepEqual(w.optimized,{alias:n===7?'RotationSplice':'NoMovesSplice',first:'2026-12-21',
-        selected:scenario==='valid',scored:0,blocks:0,results:null})
+        selected:scenario==='valid',reserved:scenario==='valid'?1:0,blocked:0,scored:0,blocks:0,results:null})
       if(scenario!=='valid'){
         for(const team of ['BOS','ATL']){
           assert(!w.teams[team].blends)
@@ -176,6 +176,7 @@ test('old totals and incomplete pairs cannot dilute the matched scores',async()=
     assert.equal(done.scored,2)
     assert.deepEqual(done.blends,{scored:0,results:null})
     assert.equal(done.optimized.blocks,0)
+    assert.equal(done.optimized.blocked,1)
     assert.equal(done.optimized.results,null)
     assert.deepEqual(db.read('marketState/7').blendTotals,state.blendTotals)
   }
@@ -249,10 +250,14 @@ test('optimized dates are chosen at capture even if the earlier result is missin
     finish(overlap,1000)
     finish(next,0)
     const read=()=>marketReport(db,null,end).windows[n]
+    assert.equal(read().optimized.reserved,2)
+    assert.equal(read().optimized.blocked,1)
     assert.equal(read().optimized.blocks,1)
     assert.equal(read().optimized.scored,2)
     finish(first,0)
     const done=read()
+    assert.equal(done.optimized.reserved,2)
+    assert.equal(done.optimized.blocked,0)
     assert.equal(done.optimized.blocks,2)
     assert.equal(done.optimized.scored,4)
     assert.equal(done.blends.scored,6)

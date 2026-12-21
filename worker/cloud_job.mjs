@@ -165,7 +165,7 @@ export async function run(db,initial,clock=Date.now,load=collect,loadPlayers=pla
           if(b.scored && b.scored===w.scored)w.controlRmse=b.rmse
           if(previous?.start===start && previous.windows[n].preview)w.preview=previous.windows[n].preview
         }
-        summary.market=marketReport(db,issue,start,data.slate)
+        summary.market=marketReport(db,issue,start,data.slate,[],data.season)
         db.put('public/trial.json',{...summary,playerThrough:summary.issuedUtc?playerThrough:null})
       })
     }

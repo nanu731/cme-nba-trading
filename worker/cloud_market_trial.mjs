@@ -2,6 +2,7 @@
 // earns a score, even if another model has a forecast for the same game.
 import {add,dateET} from './cloud_data.mjs'
 import {market,quotes} from './cloud_market.mjs'
+import {score as pairedScore} from './cloud_score.mjs'
 
 const models=['Paired','Market','DARKO','Mix']
 const players=['Rotation','Depth','NoMoves']
@@ -101,14 +102,26 @@ function sameWeights(a,b){
     Math.abs(keys.reduce((s,k)=>s+a[k],0)-1)<1e-12
 }
 
-function score(db,state,day,n,canBlend){
+function score(db,state,day,n,canBlend,observed,start){
   const outcome=db.read('score/'+day+'/'+n)
   if(outcome?.start!==day || outcome.days!==n || outcome.endExclusive!==add(day,n))return false
   const issued=db.read(key(day,n)),morning=db.read('trial/'+day+'/'+n)
+  const verified=played=>Object.entries(issued).every(([code,r])=>played?.some(g=>
+    g.id===r.id && g.tip===r.tip &&
+    ((g.home===code && g.away===r.opp)||(g.away===code && g.home===r.opp))))
+  if(!verified(outcome.played)){
+    // A later correction may confirm the captured games. Keep the Paired seal intact.
+    if(!observed || !verified(observed.filter(g=>g.date===day)))return false
+    try{
+      const fresh=pairedScore(db.read('issue/'+day),db.read('season/'+day),observed,n,start)
+      if(fresh.start!==day || Object.entries(fresh.teams).some(([code,row])=>{
+        const sealed=outcome.teams?.[code]
+        return sealed?.actual!==row.actual || sealed.games!==row.games || sealed.estimate!==row.estimate
+      }))return false
+    }catch{return false}
+  }
   for(const [code,r] of Object.entries(issued)){
     const final=outcome.teams?.[code]
-    if(!outcome.played?.some(g=>g.id===r.id && g.tip===r.tip &&
-        ((g.home===code && g.away===r.opp)||(g.away===code && g.home===r.opp))))return false
     if(!Number.isSafeInteger(final?.actual)||final.games!==r.games||final.estimate!==r.Paired)return false
   }
   const matches=code=>{
@@ -150,7 +163,7 @@ function score(db,state,day,n,canBlend){
 }
 
 // Called inside the existing transaction after Paired scoring and on each capture.
-export function marketReport(db,issue,start,slate=[],newStarts=[]){
+export function marketReport(db,issue,start,slate=[],newStarts=[],observed){
   const checked=slate.filter(g=>db.has('marketCheck/'+g.tip)).length
   const windows={}
   for(const n of [7,28]){
@@ -171,7 +184,7 @@ export function marketReport(db,issue,start,slate=[],newStarts=[]){
     let blocked=0,pending=0
     state.queue=state.queue.filter(day=>{
       if(add(day,n)<=start){
-        if(score(db,state,day,n,canBlend))return false
+        if(score(db,state,day,n,canBlend,observed,start))return false
         blocked++
       }
       pending+=Object.keys(db.read(key(day,n))).length
@@ -182,6 +195,7 @@ export function marketReport(db,issue,start,slate=[],newStarts=[]){
     windows[n]={teams,due,pending,blocked,scored:state.scored,matched:state.matched,
       blends:{scored,results:metrics(state.blendTotals,scored)},
       optimized:{alias:sample.alias,first:sample.first,selected:sample.starts.includes(start),
+        reserved:sample.starts.length,blocked:sample.starts.filter(day=>add(day,n)<=start).length-sample.blocks,
         scored:sample.scored,blocks:sample.blocks,results:metrics(sample.totals,sample.scored)},
       results:metrics(state.total,state.scored),common:metrics(state.common,state.matched),latest:state.latest??null}
   }

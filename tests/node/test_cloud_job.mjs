@@ -162,6 +162,33 @@ test('pregame revisions use the frozen morning batch and never replace the score
 
 import {captureMarket,lead} from '../../worker/cloud_market_trial.mjs'
 
+test('corrected tip recovers Market only with the original schedule and sealed Paired outcomes',async()=>{
+  const db=database(),start='2026-12-21',data=archive(start)
+  const {home,away}=data.season.find(g=>g.date===start)
+  const game={home,away,id:'123',tip:data.tip}
+  data.slate=[game]
+  async function tick(day,patch={}){
+    const batch=day===start?data:archive(day)
+    const row=batch.season.find(g=>g.date===start && g.home===home)
+    Object.assign(row,game,patch)
+    await run(db,{...initial,playerSeed:{}},()=>Date.parse(day+'T15:05Z'),()=>batch,
+      ()=>{throw Error('no player feed')})
+    return db.read('public/trial.json').market.windows[7]
+  }
+  await tick(start)
+  await captureMarket(db,game.tip-lead,()=>game.tip-lead,()=>[{...game,p:.65,d:.52}])
+  assert.equal((await tick('2026-12-28',{tip:game.tip+60000})).blocked,1)
+  const key='score/'+start+'/7',sealed=structuredClone(db.read(key))
+  assert.equal((await tick('2026-12-29',{id:'456'})).blocked,1)
+  assert.equal((await tick('2026-12-30',{neutral:true})).blocked,1)
+  assert.equal((await tick('2026-12-31',{h:{...cup.h,ast:cup.h.ast+1}})).blocked,1)
+  const recovered=await tick('2027-01-01')
+  assert.equal(recovered.blocked,0)
+  assert.equal(recovered.scored,2)
+  assert.equal((await tick('2027-01-02')).scored,2)
+  assert.deepEqual(db.read(key),sealed)
+})
+
 test('the scheduled morning seal feeds the pregame comparison without exposing the private player history',
   {skip:!existsSync('private/depth-seed.json')||!existsSync('private/rotation-seed.json')},async()=>{
     const db=database(),day='2026-12-20',data=archive(day)
