@@ -24,9 +24,12 @@ def modules():
         daily=frozen("web/daily.json","647e2eee82475fcbb8e88c4ba7bae31fce37667b71a4a34f790fb1a758342444"),
         forward=frozen("data/forward.json","c7e96f65545c408f62664053f3d3c9d6b87f84ffe8ec2263b19c283bf7ba6d2b"),
         rotation=frozen("web/rotation-forward.json","8dd73a8c600b17ff7ab87886465ebbc15ceeacd92cfad536788f21400cfeef5a"))
+    depth=frozen("private/depth-seed.json","8201946ba845d80ecb263e9ab24db826c7f82bd541cb95828d6f8027b650e9ad")
+    depth.pop("reference")
+    initial["playerSeed"]["depth"]=depth
     files={name:(ROOT/"worker"/name).read_text() for name in ("cloud_worker.mjs","cloud_data.mjs",
            "cloud_index.mjs","cloud_model.mjs","cloud_seed.mjs","cloud_job.mjs","cloud_score.mjs",
-           "cloud_players.mjs","cloud_rotation.mjs","cloud_trial.mjs","cloud_market.mjs","cloud_market_trial.mjs")}
+           "cloud_players.mjs","cloud_rotation.mjs","cloud_depth.mjs","cloud_trial.mjs","cloud_market.mjs","cloud_market_trial.mjs")}
     files["initial.mjs"]="export default "+json.dumps(initial,separators=(",",":"))
     return files
 

@@ -7,17 +7,37 @@ const models=['Paired','Market','DARKO','Mix']
 const key=(date,n)=>'market/'+date+'/'+n
 const entries=(keys,f)=>Object.fromEntries(keys.map(k=>[k,f(k)]))
 
-export function revision(issue,n,{id,tip,home,away,p,d},at){
+export function blends({Market,Paired,Rotation,Persistence,Depth,NoMoves},today){
+  const values={Market,Paired,Rotation,Persistence,Depth,NoMoves}
+  const opening=Market-Paired+today.PairedToday
+  for(const name of ['Rotation','Depth','NoMoves']){
+    values[name+'Half']=(values[name]+Market)/2
+    values[name+'Splice']=values[name]-today[name+'Today']+opening
+  }
+  return Object.values(values).every(Number.isFinite)?values:null
+}
+
+export function revision(issue,n,{id,tip,home,away,p,d},at,morning,roles){
   const codes=[home,away]
   const rows=codes.map(code=>issue.teams.find(t=>t.code===code)?.[n])
   const changes=rows.map((row,i)=>row?.fixtures.find(g=>g.date===issue.start && g.opp===codes[1-i])?.change)
   if(!changes.every(Number.isFinite))return null
   const updates=[p,d,(p+d)/2].map(v=>market(...changes,v))
-  return entries(codes,code=>{
+  const result=entries(codes,code=>{
     const i=codes.indexOf(code),Paired=rows[i].estimate
     const [Market,DARKO,Mix]=updates.map(pair=>Paired-changes[i]+pair[i])
     return {id,tip,opp:codes[1-i],at,games:rows[i].games,Paired,Market,DARKO,Mix}
   })
+  // Compare whole pairs from the same morning seal. Never use pre-tip previews.
+  if(roles && morning?.issuedUtc===roles.issuedUtc && Date.parse(roles.issuedUtc)<=Date.parse(at)){
+    const forecasts=codes.map((code,i)=>{
+      const base=morning.teams[code],role=roles.windows[n]?.[code],row=result[code]
+      if(!role || base?.Paired!==row.Paired || base.games!==row.games)return null
+      return blends({...base,...role,Market:row.Market},{...role,PairedToday:changes[i]})
+    })
+    if(forecasts.every(Boolean))codes.forEach((code,i)=>{result[code].blends=forecasts[i]})
+  }
+  return result
 }
 
 function addErrors(totals,row,labels){
@@ -56,6 +76,10 @@ function score(db,state,day,n){
       row.Persistence=other.Persistence
       addErrors(state.common,row,[...models,'Rotation','Persistence'])
       state.matched++
+      if(r.blends){
+        addErrors(state.blendTotals,{...r.blends,actual:row.actual},Object.keys(r.blends))
+        state.blendCount++
+      }
     }
   }
   const result={start:day,teams}
@@ -71,6 +95,8 @@ export function marketReport(db,issue,start,slate=[]){
   for(const n of [7,28]){
     const id='marketState/'+n
     const state=db.read(id)??{queue:[],total:{},common:{},scored:0,matched:0}
+    state.blendTotals??={}
+    state.blendCount??=0
     const due=issue?.start===start && add(start,n)<=add(issue.lastRegularGame,1)?add(start,n):null
     const teams=db.read(key(start,n))??{}
     if(Object.keys(teams).length&&!state.queue.includes(start))state.queue.push(start)
@@ -85,6 +111,7 @@ export function marketReport(db,issue,start,slate=[]){
     })
     db.put(id,state)
     windows[n]={teams,due,pending,blocked,scored:state.scored,matched:state.matched,
+      blends:{scored:state.blendCount,results:metrics(state.blendTotals,state.blendCount)},
       results:metrics(state.total,state.scored),common:metrics(state.common,state.matched),latest:state.latest??null}
   }
   return {scheduled:slate.length,checked,windows}
@@ -106,12 +133,14 @@ export async function captureMarket(db,target,clock=Date.now,load=quotes){
   if(summary?.start!==start || db.has(id))return
   db.atomic(()=>{
     db.once(id,{at,pairs})
+    const roles=db.read('depth/'+start)
     for(const n of [7,28]){
       if(add(start,n)>add(issue.lastRegularGame,1))continue
       const k=key(start,n),rows=db.read(k)??{}
+      const morning=db.read('trial/'+start+'/'+n)
       for(const pair of pairs){
         if(rows[pair.home]||rows[pair.away])continue
-        Object.assign(rows,revision(issue,n,pair,at))
+        Object.assign(rows,revision(issue,n,pair,at,morning,roles))
       }
       if(Object.keys(rows).length)db.put(k,rows)
     }

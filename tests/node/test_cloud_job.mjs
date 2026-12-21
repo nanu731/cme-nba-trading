@@ -159,3 +159,31 @@ test('pregame revisions use the frozen morning batch and never replace the score
   assert(!JSON.stringify(db.read('public/trial.json')).includes('Player '))
   assert(db.read('public/trial.json').windows[7].preview[home].usedFive)
 })
+
+import {captureMarket,lead} from '../../worker/cloud_market_trial.mjs'
+
+test('the scheduled morning seal feeds the pregame comparison without exposing the private player history',
+  {skip:!existsSync('private/depth-seed.json')||!existsSync('private/rotation-seed.json')},async()=>{
+    const db=database(),day='2026-12-21',data=archive(day)
+    const {home,away}=data.season.find(g=>g.date===day)
+    const game={home,away,id:'123',tip:data.tip}
+    data.slate=[game]
+    const seed=JSON.parse(readFileSync('private/rotation-seed.json'))
+    seed.depth=JSON.parse(readFileSync('private/depth-seed.json'))
+    const through='2026-12-18' // A delayed box feed must use only published player history.
+    await run(db,{...initial,playerSeed:seed},()=>Date.parse(day+'T15:05Z'),()=>data,
+      ()=>({games:[],through,names:{}}),()=>({ok:false,rows:[]}),()=>({teams:{}}))
+    const saved=db.read('depth/'+day)
+    assert.equal(saved.issuedUtc,db.read('trial/'+day+'/7').issuedUtc)
+    await captureMarket(db,game.tip-lead,()=>game.tip-lead,()=>[{...game,p:.65,d:.52}])
+    const report=db.read('public/trial.json')
+    for(const n of [7,28]){
+      assert.equal(Object.keys(saved.windows[n]).length,30)
+      const {teams}=report.market.windows[n]
+      for(const code of [home,away]){
+        assert.equal(Object.keys(teams[code].blends).length,12)
+        assert.equal(teams[code].blends.Depth,saved.windows[n][code].Depth)
+      }
+    }
+    assert(!JSON.stringify(report).includes('appearances'))
+  })

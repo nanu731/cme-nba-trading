@@ -76,3 +76,52 @@ test('missing, stale, late and failed observations cannot create forecasts',asyn
     assert(!db.has('market/'+start+'/28'))
   }
 })
+
+test('all combinations require a matching morning seal for both teams and score only once',async()=>{
+  for(const scenario of ['valid','partial','late','different','invalid']){
+    const db=setup()
+    const issuedUtc=scenario==='late'?start+'T16:20:00Z':start+'T15:16:00Z'
+    const roles={issuedUtc,windows:{}}
+    for(const n of [7,28]){
+      const games=n===7?2:10,Paired=n===7?20:50
+      const morning={issuedUtc,teams:{}}
+      roles.windows[n]={}
+      for(const team of ['BOS','ATL']){
+        morning.teams[team]={games,Paired,Rotation:22,Persistence:21}
+        const row={Depth:25,NoMoves:30,DepthToday:2,NoMovesToday:5,RotationToday:1}
+        if(team==='ATL' && scenario==='partial')continue
+        if(team==='ATL' && scenario==='invalid')row.NoMovesToday=NaN
+        roles.windows[n][team]=row
+      }
+      db.put('trial/'+start+'/'+n,morning)
+    }
+    if(scenario==='different')roles.issuedUtc=start+'T15:17:00Z'
+    db.put('depth/'+start,roles)
+    await captureMarket(db,target,()=>target,()=>[pair])
+    for(const n of [7,28]){
+      const w=db.read('public/trial.json').market.windows[n]
+      assert.equal(w.pending,2)
+      assert.deepEqual(w.blends,{scored:0,results:null})
+      if(scenario!=='valid'){
+        for(const team of ['BOS','ATL'])assert(!w.teams[team].blends)
+        continue
+      }
+      const b=w.teams.BOS.blends
+      assert.equal(Object.keys(b).length,12)
+      assert(Math.abs(b.RotationSplice-51)<1e-8)
+      assert(Math.abs(b.DepthSplice-53)<1e-8)
+      assert(Math.abs(b.NoMovesSplice-55)<1e-8)
+      const end=w.due,read=()=>marketReport(db,null,end).windows[n]
+      assert.equal(read().blends.scored,0)
+      const teams={}
+      for(const [code,t] of Object.entries(w.teams))teams[code]={games:t.games,estimate:t.Paired,actual:0}
+      db.put('score/'+start+'/'+n,{start,days:n,endExclusive:end,played:[game],teams})
+      const done=read()
+      assert.equal(done.blends.scored,2)
+      assert.equal(done.matched,2)
+      assert.equal(Object.keys(done.blends.results).length,12)
+      assert(Math.abs(done.blends.results.RotationSplice.mae-40)<1e-8)
+      assert.deepEqual(read(),done)
+    }
+  }
+})

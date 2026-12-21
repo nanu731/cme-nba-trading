@@ -1,6 +1,7 @@
 import {add,teams,check,dateET,collect,lineups} from './cloud_data.mjs'
 import {players,sleeper} from './cloud_players.mjs'
 import {rotation} from './cloud_rotation.mjs'
+import {depth} from './cloud_depth.mjs'
 import {marketReport,lead} from './cloud_market_trial.mjs'
 import {trial,seal} from './cloud_trial.mjs'
 import {forecast} from './cloud_model.mjs'
@@ -110,7 +111,7 @@ export async function run(db,initial,clock=Date.now,load=collect,loadPlayers=pla
       const cutoffKey='playerThrough/'+start
       let predictions=null,playerThrough=db.read(cutoffKey)??null
       const beforeTip=()=>dateET(clock())===start && clock()<(data.tip??Infinity)
-      let control=null,context=null
+      let control=null,context=null,roles=null
       if(!playerThrough && issue && add(start,7)<=add(last,1) && beforeTip()){
         try{
           const batch=await loadPlayers(data.season,start,initial.playerSeed)
@@ -123,6 +124,16 @@ export async function run(db,initial,clock=Date.now,load=collect,loadPlayers=pla
             const news={names:batch.names,injuries,lineups:five,coverage:{}}
             predictions=rotation(initial.playerSeed,modelIssue,batch.games,news)
             context={start,seasonGames,batch,injuries,five,slate:data.slate,coverage:news.coverage}
+            if(initial.playerSeed.depth){
+              try{
+                roles=depth(initial.playerSeed,modelIssue,batch.games,news)
+                for(const n of [7,28])for(const code of teams)
+                  roles[n][code].RotationToday=predictions.today[n][code]
+              }catch(error){
+                roles=null
+                db.once('depthError/'+start,{message:String(error).slice(0,150)})
+              }
+            }
           }
           playerThrough=batch.through
         }catch(error){
@@ -143,6 +154,7 @@ export async function run(db,initial,clock=Date.now,load=collect,loadPlayers=pla
         if(summary.issuedUtc){
           db.once(cutoffKey,playerThrough)
           if(context){
+            if(roles)db.once('depth/'+start,{issuedUtc:issued,windows:roles})
             db.put('pregame',context)
             db.once('morning/'+start,{five:context.five,coverage:context.coverage})
             summary.availability={at:context.injuries.at,sleeper:context.injuries.ok,teams:context.coverage}
