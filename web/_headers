@@ -19,3 +19,5 @@
   Cache-Control: no-cache
 /market.json
   Cache-Control: no-cache
+/blends.json
+  Cache-Control: no-cache
