@@ -90,7 +90,7 @@ export async function collect(start,load=read){
       /^\d+$/.test(id) && !ids.has(id) && ['true','false'].includes(row.neutral_site),'schedule')
     ids.add(id)
     const code=s=>aliases[row[s+'_abbreviation']]??row[s+'_abbreviation']
-    const game={season:2026,date,home:code('home'),away:code('away'),neutral:row.neutral_site==='true',h:null,a:null}
+    const game={season:2026,date,id,tip:ms,home:code('home'),away:code('away'),neutral:row.neutral_site==='true',h:null,a:null}
     check(teams.includes(game.home) && teams.includes(game.away) && game.home!==game.away,'team')
     if(date===start){
       check(row.status_type_name==='STATUS_SCHEDULED','early tip')

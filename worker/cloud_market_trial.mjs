@@ -7,7 +7,7 @@ const models=['Paired','Market','DARKO','Mix']
 const key=(date,n)=>'market/'+date+'/'+n
 const entries=(keys,f)=>Object.fromEntries(keys.map(k=>[k,f(k)]))
 
-export function revision(issue,n,{home,away,p,d},at){
+export function revision(issue,n,{id,tip,home,away,p,d},at){
   const codes=[home,away]
   const rows=codes.map(code=>issue.teams.find(t=>t.code===code)?.[n])
   const changes=rows.map((row,i)=>row?.fixtures.find(g=>g.date===issue.start && g.opp===codes[1-i])?.change)
@@ -16,7 +16,7 @@ export function revision(issue,n,{home,away,p,d},at){
   return entries(codes,code=>{
     const i=codes.indexOf(code),Paired=rows[i].estimate
     const [Market,DARKO,Mix]=updates.map(pair=>Paired-changes[i]+pair[i])
-    return {opp:codes[1-i],at,games:rows[i].games,Paired,Market,DARKO,Mix}
+    return {id,tip,opp:codes[1-i],at,games:rows[i].games,Paired,Market,DARKO,Mix}
   })
 }
 
@@ -40,6 +40,8 @@ function score(db,state,day,n){
   const issued=db.read(key(day,n)),morning=db.read('trial/'+day+'/'+n)
   for(const [code,r] of Object.entries(issued)){
     const final=outcome.teams?.[code]
+    if(!outcome.played?.some(g=>g.id===r.id && g.tip===r.tip &&
+        ((g.home===code && g.away===r.opp)||(g.away===code && g.home===r.opp))))return false
     if(!Number.isSafeInteger(final?.actual)||final.games!==r.games||final.estimate!==r.Paired)return false
   }
   const teams={}

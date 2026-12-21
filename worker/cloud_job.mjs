@@ -36,7 +36,10 @@ function scoreDue(db,observed,start,{forward,rotation}){
       if(!db.has('issue/'+origin)||db.has(key))continue
       try{
         const issued=db.read('issue/'+origin),original=db.read('season/'+origin)
-        db.once(key,score(issued,original,observed,days,start))
+        const result=score(issued,original,observed,days,start)
+        if(days!==1)result.played=observed.filter(g=>g.date===origin)
+          .map(({id,tip,home,away})=>({id,tip,home,away}))
+        db.once(key,result)
       }catch{blocked++}
     }
     if(days===1 || add(forward.start,days)>start)continue

@@ -54,6 +54,12 @@ test('replace only today, seal once, keep concurrent trials and score delayed ou
   assert.equal(read().blocked,1)
   score.teams.ATL.estimate=20
   db.put('score/'+start+'/7',score)
+  assert.equal(read().blocked,1)
+  for(const patch of [{id:'999'},{tip:game.tip+60000},{away:'LAL'}]){
+    db.put('score/'+start+'/7',{...score,played:[{...game,...patch}]})
+    assert.equal(read().blocked,1)
+  }
+  db.put('score/'+start+'/7',{...score,played:[game]})
   const done=read()
   assert.equal(done.scored,2)
   assert.equal(done.matched,2)
