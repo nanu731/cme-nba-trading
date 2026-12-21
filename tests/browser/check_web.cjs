@@ -2,7 +2,18 @@
 const { chromium } = require('playwright')
 const assert = require('node:assert/strict')
 const study = require('../../web/study.json')
+const blends = require('../../web/blends.json')
+const matchup = require('../../web/matchup.json')
 const url = process.argv[2] || 'http://127.0.0.1:8739/'
+
+async function checkRanks(panel,models,count){
+  const ranked=Object.entries(models).sort((a,b)=>a[1].rmse-b[1].rmse)
+  assert.equal(ranked.length,count)
+  assert.deepEqual(await panel.locator('tbody tr').evaluateAll(rows=>rows.map(r=>[...r.cells].map(c=>c.textContent))),
+    ranked.map(([name,m])=>[String(1+ranked.findIndex(([,s])=>s.rmse===m.rmse)),
+      name==='Fixed'?'Fixed 75%':name.replace(/(.+)Half$/,'$1 50/50').replace(/Splice$/,' splice'),
+      m.rmse.toFixed(2),m.mae.toFixed(2)]))
+}
 
 async function run() {
   const {names,logoURL}=await import('../../web/logos.mjs')
@@ -365,10 +376,14 @@ async function run() {
     const results={Market:score(3),Paired:score(6),DARKO:score(1),Mix:score(2)}
     const estimates=Market=>({Market,Paired:8,Persistence:10,Rotation:12,Depth:4,NoMoves:6,
       RotationHalf:(12+Market)/2,DepthHalf:(4+Market)/2,NoMovesHalf:(6+Market)/2,
-      RotationSplice:Market-1,DepthSplice:Market-3,NoMovesSplice:Market-5})
-    const combined={ATL:{...pair.ATL,blends:estimates(18)},BOS:{...pair.BOS,blends:estimates(-2)}}
+      RotationSplice:Market-1,DepthSplice:Market-3,NoMovesSplice:Market-5,
+      Matchup:Market-2.6,Fixed:Market-2.8,EqualSplice:Market-3})
+    const weights={Market:.70,Rotation:.15,Depth:.10,NoMoves:.05}
+    const combined={ATL:{...pair.ATL,blends:estimates(18),weights},
+      BOS:{...pair.BOS,blends:estimates(-2),weights:{...weights}}}
     const blendResults={Market:score(3),Paired:score(6),Persistence:score(5),Rotation:score(4),Depth:score(2),NoMoves:score(2),
-      RotationHalf:score(3.5),DepthHalf:score(2.5),NoMovesHalf:score(2.5),RotationSplice:score(1),DepthSplice:score(2),NoMovesSplice:score(1.5)}
+      RotationHalf:score(3.5),DepthHalf:score(2.5),NoMovesHalf:score(2.5),RotationSplice:score(1),DepthSplice:score(2),NoMovesSplice:score(1.5),
+      Matchup:{rmse:1.2,mae:1.1},Fixed:score(1.3),EqualSplice:score(1.4)}
     trial.market={scheduled:3,checked:2,windows:{
       7:{due:'2027-01-11',teams:combined,pending:2,blocked:0,scored:2,matched:2,results,blends:{scored:2,results:blendResults},
         common:{...results,Rotation:score(4),Persistence:score(5)}},
@@ -381,21 +396,37 @@ async function run() {
     await waiting.locator('#trial select').waitFor()
     assert.match(await waiting.locator('#marketTrial').innerText(),/comparison unavailable/)
     assert.equal(await waiting.locator('#marketTrial table').count(),0)
-    const incompleteBlend=structuredClone(trial)
-    delete incompleteBlend.market.windows[7].teams.BOS.blends
-    await waiting.route('**/trial.json',r=>r.fulfill({json:incompleteBlend}))
-    const changedBlend=structuredClone(require('../../web/blends.json'))
-    changedBlend[7].models.Market.rmse++
+    const changedMatchup=structuredClone(matchup)
+    changedMatchup[7].models.RotationSplice.rmse++
+    await waiting.route('**/matchup.json',r=>r.fulfill({json:changedMatchup}))
+    const changedBlend=structuredClone(blends)
+    changedBlend[28].models.Market.rmse++
     await waiting.route('**/blends.json',r=>r.fulfill({json:changedBlend}))
-    await waiting.reload()
-    await waiting.locator('#trial select').waitFor()
-    assert.match(await waiting.locator('#marketTrial').innerText(),/Combined comparison unavailable/)
-    assert.equal(await waiting.locator('#marketTrial > table tbody tr').count(),4)
-    assert.equal(await waiting.locator('#blendScores, #blendTeams').count(),0)
+    for(const damage of [
+      w=>delete w.teams.BOS.blends,
+      w=>delete w.teams.BOS.blends.Matchup,
+      w=>delete w.blends.results.Fixed,
+      w=>delete w.teams.ATL.weights,
+      w=>Object.assign(w.teams.BOS.weights,{Rotation:.10,Depth:.15}),
+      w=>{for(const team of Object.values(w.teams)) team.weights.Market=.80},
+    ]){
+      const incomplete=structuredClone(trial)
+      damage(incomplete.market.windows[7])
+      await waiting.route('**/trial.json',r=>r.fulfill({json:incomplete}))
+      await waiting.reload()
+      await waiting.locator('#trial select').waitFor()
+      assert.match(await waiting.locator('#marketTrial').innerText(),/Combined comparison unavailable/,String(damage))
+      assert.equal(await waiting.locator('#marketTrial > table tbody tr').count(),4)
+      assert.equal(await waiting.locator('#blendScores, #blendTeams, #liveWeights').count(),0)
+    }
     await waiting.locator('nav a[href="#backtest"]').click()
     await waiting.locator('#marketReplay').waitFor()
+    assert.match(await waiting.locator('#marketReplay').innerText(),/Matchup replay unavailable/)
+    assert.equal(await waiting.locator('#matchupSummary, #matchupWeights').count(),0)
+    await checkRanks(waiting.locator('#marketRanks'),blends[7].models,28)
+    await waiting.locator('[data-days="28"]').click()
     assert.match(await waiting.locator('#marketReplay').innerText(),/Combined replay unavailable/)
-    assert.equal(await waiting.locator('#marketRanks tbody tr').count(),22)
+    await checkRanks(waiting.locator('#marketRanks'),require('../../web/market.json')[28].models,22)
     await waiting.close()
     await page.route('**/trial.json',r=>r.fulfill({json:trial}))
     await find('nav a[href="#forward"]').click()
@@ -414,8 +445,7 @@ async function run() {
         assert.deepEqual(await find('#marketTrial > table tbody tr').first().locator('td').allTextContents(),['DARKO','1.00','1.00'])
         await find('#marketTrial summary').first().click()
         assert.equal(await find('#marketTrial details[open] tbody tr').count(),6)
-        assert.equal(await find('#blendScores tbody tr').count(),12)
-        assert.deepEqual(await find('#blendScores tbody tr').first().locator('td').allTextContents(),['1','Rotation splice','1.00','1.00'])
+        await checkRanks(find('#blendScores'),blendResults,15)
         assert.match(await find('#marketTrial').innerText(),/2 matched team forecasts scored/)
         await find('#blendTeams summary').press('Enter')
         assert.equal(await find('#blendTeams tbody tr').count(),6)
@@ -423,6 +453,9 @@ async function run() {
           [names.ATL,'Rotation','+12','+18','+15','+17'])
         assert.deepEqual(await find('#blendTeams tbody tr').last().locator('td').allTextContents(),
           [names.BOS,'NoMoves','+6','−2','+2','−7'])
+        assert.equal(await find('#liveWeights tbody tr').count(),1)
+        const live=await find('#liveWeights tbody tr td').allTextContents()
+        assert.deepEqual(live.slice(-6),['70%','15%','10%','5%','+15.4','−4.6'])
         await find('#trial select').waitFor()
         assert.match(await find('#trial').innerText(),/through Jan 2, 2027/)
         assert.equal(await find('#trial .scroll tbody tr').count(),30)
@@ -442,7 +475,7 @@ async function run() {
       }else{
         assert.match(await find('#marketTrial').innerText(),/0 scored/)
         assert.match(await find('#marketTrial').innerText(),/No combined forecasts/)
-        assert.equal(await find('#blendScores, #blendTeams').count(),0)
+        assert.equal(await find('#blendScores, #blendTeams, #liveWeights').count(),0)
         assert.equal(await find('#marketTrial > table').count(),0)
         await find('#trial select').waitFor({state:'detached'})
         assert.match(await find('#trial').innerText(),/No complete set/)
@@ -465,23 +498,26 @@ async function run() {
       assert.equal(await find('#backtest > .paper').count(),7)
       const market=require('../../web/market.json')[n]
       assert.match(await find('#marketReplay').innerText(),new RegExp(market.games+' of '+market.eligible+' games'))
-      const blends=require('../../web/blends.json')[n]
-      const checkRanks=async (panel,sample)=>{
-        const ranked=Object.entries(sample.models).sort((a,b)=>a[1].rmse-b[1].rmse)
-        assert.equal(ranked.length,28)
-        assert.deepEqual(await panel.locator('tbody tr').evaluateAll(rows=>rows.map(r=>[...r.cells].map(c=>c.textContent))),
-          ranked.map(([name,m])=>[String(1+ranked.findIndex(([,s])=>s.rmse===m.rmse)),
-            name.replace(/(.+)Half$/,'$1 50/50').replace(/Splice$/,' splice'),m.rmse.toFixed(2),m.mae.toFixed(2)]))
-      }
-      await checkRanks(find('#marketRanks'),blends)
-      assert.match(await find('#marketReplay').innerText(),new RegExp(blends.leaveOneOut[blends.bestCombo]+' of '+blends.dates+' checks'))
-      assert.match(await find('#marketReplay').innerText(),n===7?/led in 28 of 30 checks/:/led in 9 of 9 checks/)
+      const replay=matchup[n]
+      await checkRanks(find('#marketRanks'),replay.models,31)
+      const summary=await find('#matchupSummary').innerText()
+      assert.match(summary,/Matchup/)
+      assert.match(summary,/RMSE/)
+      assert(summary.includes(replay.models.Matchup.rmse.toFixed(2)))
+      assert(summary.includes(Math.min(...Object.values(blends[n].models).map(m=>m.rmse)).toFixed(2)))
+      const example=await find('#matchupWeights').textContent()
+      for(const code of replay.example.teams) assert(example.includes(names[code]))
+      for(const share of Object.values(replay.example.weights))
+        assert(example.includes((100*share).toLocaleString('en-US',{maximumFractionDigits:1})+'%'))
+      for(const value of replay.example.estimates)
+        assert(example.includes(value.toLocaleString('en-US',{maximumFractionDigits:1,signDisplay:'exceptZero'}).replace('-','−')))
+      assert.equal(await find('#marketReplay details.period').count(),n===7?2:0)
       if(n===7){
         assert.match(await find('#marketReplay').innerText(),/On December starts/)
-        for(const [i,sample] of [blends.december,blends.november].entries()){
-          const subset=find('#marketReplay details').nth(i)
+        for(const [i,sample] of [replay.december,replay.november].entries()){
+          const subset=find('#marketReplay details.period').nth(i)
           await subset.locator('summary').click()
-          await checkRanks(subset,sample)
+          await checkRanks(subset,sample.models,31)
         }
       }else assert.match(await find('#marketReplay').innerText(),/No full 28-day window/)
       assert.equal(await find('#depthModels tbody tr').nth(1).locator('td').nth(2).innerText(),depth.models.Depth.rmse.toFixed(2))
@@ -517,6 +553,7 @@ async function run() {
           await find('#blendTeams summary').press('Enter')
           assert(await find('#blendScores').evaluate(el=>el.scrollWidth<=el.clientWidth),width+' combined scores')
           assert(await find('#blendTeams .scroll').isVisible())
+          assert(await find('#liveWeights tbody tr').isVisible())
           await find('#trial select').selectOption('latest')
           assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+' daily trial')
         }
