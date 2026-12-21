@@ -6,17 +6,102 @@ from math import ceil, fsum, sqrt
 from statistics import correlation, pstdev
 
 from blend_study import INPUT_SHA, INPUTS, ROOT, archive, checked, matched
-from compare_windows import _frozen_inputs
-from matchup_study import comparison, forecast_pairs
-from optimized_study import fit
-from rotation import target
+from matchup_study import PRIOR_LEADERS, comparison, forecast_pairs
+
+MODELS = ("RotationSplice", "DepthSplice", "NoMovesSplice", "EqualSplice", "Paired")
+FIRST = date(2026, 11, 8)
+CUTOFF = date(2026, 12, 20)  # exclusive, including the last available result on Dec 19
+
+
+def calendar_starts(days, *, rolling=False):
+    """Advance on the calendar even if a whole issue or slate is missing."""
+    horizon = int(days)
+    return [(FIRST + timedelta(days=i)).isoformat()
+            for i in range(0, (CUTOFF - FIRST).days - horizon + 1, 1 if rolling else horizon)]
+
+
+def scores(rows):
+    if not rows:
+        return None
+    result = {}
+    for name in MODELS:
+        errors = sorted(abs(r["forecasts"][name] - r["actual"]) for r in rows)
+        n = len(errors)
+        result[name] = dict(rmse=sqrt(fsum(x*x for x in errors)/n), mae=fsum(errors)/n,
+                            p95=errors[ceil(.95*n)-1], worst=errors[-1])
+    return result
+
+
+def coverage(eligible, sample, starts):
+    """Count scheduled opening pairs. Use Paired on both sides of a missing opener."""
+    by_start = {start: dict(eligible=0, games=0) for start in starts}
+    rows = [r for r in sample if r["start"] in by_start]
+    fallback = rows.copy()
+    missing = {}
+    expected = Counter()
+    for r in eligible:
+        if r["start"] not in by_start:
+            continue
+        if r["Market"]:
+            expected[r["start"], r["game_id"], r["team"]] += 1
+            continue
+        key = r["start"], r["game_id"]
+        missing.setdefault(key, []).append(r)
+        fallback.append(dict(forecasts=dict.fromkeys(MODELS, float(r["Paired"])),
+                             actual=int(r["actual"])))
+    if Counter((r["start"], r["game_id"], r["team"]) for r in rows) != expected:
+        raise ValueError("Matched forecasts differ from eligible archive rows")
+    for (start, _), pair in missing.items():
+        if (len(pair) != 2 or pair[0]["team"] == pair[1]["team"] or
+                pair[0]["team"] != pair[1]["opp"] or pair[1]["team"] != pair[0]["opp"]):
+            raise ValueError("Missing opener must have two reciprocal team rows")
+        by_start[start]["eligible"] += 1
+    # forecast_pairs already checked both sides of each matched game.
+    for start, count in Counter(r["start"] for r in rows).items():
+        by_start[start]["games"] = count//2
+        by_start[start]["eligible"] += count//2
+    return dict(starts=len(starts), byStart=by_start, eligible=len(fallback)//2,
+                games=len(rows)//2, missing=len(missing), matched=scores(rows), fallback=scores(fallback))
+
+
+def omissions(samples, frozen):
+    """Keep the archived rule fixed. The overlapping checks aren't independent tests."""
+    leaders = Counter()
+    equal = paired = 0
+    for rows in samples:
+        losses = {model: fsum((r["forecasts"][model] - r["actual"])**2 for r in rows)
+                  for model in MODELS}
+        leaders[min(losses, key=losses.get)] += 1
+        equal += losses[frozen] < losses["EqualSplice"]
+        paired += losses[frozen] < losses["Paired"]
+    return dict(checks=sum(leaders.values()), leaders=leaders, beatEqual=equal, beatPaired=paired)
+
+
+def diagnostics(eligible, sample):
+    days = sample[0]["days"]
+    frozen = PRIOR_LEADERS[days]
+    rolling = calendar_starts(days, rolling=True)
+    fixed = calendar_starts(days)
+    teams = sorted({r["team"] for r in sample})
+    weeks = [set(rolling[i:i+7]) for i in range(len(rolling)-6)]
+    # Removing both sides retains whole opening games. A team may still appear
+    # as a later opponent in another team's forecast.
+    by_team = ([r for r in sample if team not in (r["team"], r["opp"])] for team in teams)
+    by_week = ([r for r in sample if r["start"] not in week] for week in weeks)
+    # December excludes the Market calibration starts. Dec 6 also clears
+    # the known semifinal lookahead, but every historical outcome was inspected.
+    return dict(frozen=frozen, uninspectedStarts=0,
+                all=coverage(eligible, sample, rolling),
+                calendar=coverage(eligible, sample, fixed),
+                postCalibration=coverage(eligible, sample, [s for s in rolling if s >= "2026-12-01"]),
+                postCup=coverage(eligible, sample, [s for s in rolling if s >= "2026-12-06"]),
+                postCupCalendar=coverage(eligible, sample, [s for s in fixed if s >= "2026-12-06"]),
+                leaveTeamOut=omissions(by_team, frozen), leaveWeekOut=omissions(by_week, frozen),
+                risk=audit(sample, [r for r in eligible if not r["Market"]]))
 
 
 def audit(rows, excluded):
-    weights = fit(rows)
-    model = max(weights, key=weights.get) + "Splice"
-    if max(weights.values()) != 1:
-        raise ValueError("Reassess the audit when the optimizer selects a mixture")
+    model = PRIOR_LEADERS[rows[0]["days"]]
 
     def error(r, name):
         return r["forecasts"][name] - r["actual"]
@@ -56,6 +141,9 @@ def audit(rows, excluded):
 
 
 def run():
+    from compare_windows import _frozen_inputs
+    from rotation import target
+
     raw = archive()
     rows = matched(raw, checked(INPUTS.read_bytes(), INPUT_SHA))
     forecast_pairs(rows)

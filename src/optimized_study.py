@@ -5,6 +5,7 @@ from fractions import Fraction
 from math import fsum, sqrt
 
 from blend_study import INPUT_SHA, INPUTS, ROOT, WEEKLY_SPLITS, archive, checked, matched, render
+from forecast_audit import diagnostics
 from matchup_study import comparison, forecast_pairs
 
 SUMMARY = ROOT / "web/optimized.json"
@@ -106,6 +107,9 @@ def evaluate():
         weights = fit(sample)
         report["fit"] = metrics(sample, weights)
         report["fit"]["alias"] = next((p + "Splice" for p in PLAYERS if weights[p] == 1), None)
+        report["audit"] = diagnostics(eligible, sample)
+        if report["fit"]["alias"] != report["audit"]["frozen"]:
+            raise ValueError("Reassess the audit when the optimized rule changes")
         report["trainedGames"] = trained
         report["sensitivity"] = sensitivity(sample, weights)
         if days == "7":

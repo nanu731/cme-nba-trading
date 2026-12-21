@@ -21,6 +21,8 @@ class ForecastAuditTests(unittest.TestCase):
             self.assertEqual(values, dict(rmse=3, mae=3, p95=3, worst=3))
         with self.assertRaises(ValueError):
             coverage(missing[:1], [], calendar_starts("7"))
+        with self.assertRaises(ValueError):
+            coverage([dict(r, Market="0") for r in missing], [], calendar_starts("7"))
 
     def test_fixed_rules_are_scored_on_matched_and_all_scheduled_openers(self):
         for days, report in evaluate().items():
@@ -48,11 +50,13 @@ class ForecastAuditTests(unittest.TestCase):
                 if not weekly:
                     self.assertIsNone(subset["matched"])
                     self.assertIsNone(subset["fallback"])
-            for key, count in [("leaveTeamOut", 30), ("leaveWeekOut", 30 if weekly else 9)]:
+            for key, count, wins in [("leaveTeamOut", 30, 29 if weekly else 30),
+                                     ("leaveWeekOut", 30 if weekly else 9, 26 if weekly else 9)]:
                 checks = audit[key]
                 self.assertEqual(checks["checks"], count)
                 self.assertEqual(sum(checks["leaders"].values()), count)
-                self.assertLessEqual(checks["beatEqual"], count)
+                self.assertEqual(checks["beatEqual"], wins)
+                self.assertEqual(checks["beatPaired"], count)
 
     def test_concentration_direction_and_missingness_on_pinned_rows(self):
         results = run()
