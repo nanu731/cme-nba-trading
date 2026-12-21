@@ -2,6 +2,16 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](docs/SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Optimized weights and profit audit
+
+Resumed from 44100f2. The [weight study](docs/DAILY.md#weights-after-the-first-game) found that the fitted rules repeat Rotation splice weekly and NoMoves splice over four weeks. No 28-day start could train on an earlier complete window. The [profit audit](https://cme-nba-trading.pages.dev/audit) documents the missing execution evidence, team concentration, realized Cup bracket, fixing-date reversals, costs and risks. Projected net dollars and ROI remain unknown. Paired still powers Daily and Scanner. No funds, orders or simulated fills.
+
+The Worker release 2ef231d2 includes the frozen policy, separate non-overlapping scores and corrected-tip recovery. [Pages 7ad5387c](https://7ad5387c.cme-nba-trading.pages.dev/audit) came from eb3c7e0 via Cloudflare MCP. The existing free resources and alarm were reused. Eight production assets matched local files, the feed was pending and the next alarm was December 21 at 15:05 UTC. NBA Match Predictor remained read-only at 6d96a35.
+
+123 Python tests, 100 Node tests, both R audits and offline reproduction passed. Both Chrome suites passed locally and on production with five widths. The report and 400-word explanation work without JavaScript. Test data covered the populated and blocked states. Journal storage boundaries and inconsistent same-issue fair values were fixed in 5232b5c and af1d33f.
+
+Next check the first eligible pregame pair after the December 21 morning issue. Verify that both horizons reserve the first eligible start and that failed or blocked windows stay visible. The first possible grades are December 28 and January 18. Reconcile the December 31 methodology amendment before using any later settlement. No profit estimate is supported until executable prices, exact contracts, official closes and costs are available.
+
 ## Matchup weighting
 
 Resumed from 2a2582a. The [council decision, rules and scores](docs/DAILY.md#matchup-weights) cover 184 seven-day and 86 four-week opening games. Matchup ranked sixth of 31 twice. Rotation splice and NoMoves splice remain the respective historical leaders. Equal splice placed second twice. Keep Paired on Daily and Scanner and test all three additions prospectively. No return claim follows from index errors.

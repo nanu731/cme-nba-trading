@@ -6,6 +6,8 @@ Courtline forecasts how regular-season games could change the FutureSports perfo
 
 **Research only.** The chart shows an estimated index in points. It has no live futures prices. Without authorized quotes, the paper journal records a gap for each team and leaves profit and loss unknown. Courtline cannot place orders.
 
+Read the [profit audit](https://cme-nba-trading.pages.dev/audit) or its [400-word explanation](https://cme-nba-trading.pages.dev/audit#simple). The [weight study](docs/DAILY.md#weights-after-the-first-game) found no new full-sample winner. Forward tracks the original two splices on all eligible starts and on a separate set of non-overlapping dates.
+
 ## Reviewing the code
 
 Start with [the daily job](worker/cloud_job.mjs). It collects completed games, freezes the forecasts and hands them to [the forward test](worker/cloud_trial.mjs). The [daily protocol](docs/DAILY.md) explains which results count. For the current release and open questions, see [the project checkpoint](STATUS.md).
@@ -63,6 +65,7 @@ For a local preview, serve the checked-in snapshots with `python3 -m http.server
 | Market | [Input checks](worker/cloud_market.mjs), [trial](worker/cloud_market_trial.mjs), [controls](src/market_history.py), [replay](scripts/market_replay.mjs) | Compare pregame probabilities on the same team windows |
 | Market with player models | [Replay](src/blend_study.py), [frozen fits](src/depth_seed.py), [live minutes](worker/cloud_depth.mjs), [results](web/blends.json) | Test equal weighting and replacing the opening game |
 | Matchup | [Replay](src/matchup_study.py), [live calculation](worker/cloud_market_trial.mjs), [results](web/matchup.json), [parity checks](tests/node/test_matchup.mjs) | Test how much of the opening forecast to give Market |
+| Later-game weights | [Optimizer](src/optimized_study.py), [results](web/optimized.json), [audit calculations](src/forecast_audit.py), [report](web/audit.html) | Fix the opener and test the remaining shares and concentration risk |
 | Forecasts | [cloud_model.mjs](worker/cloud_model.mjs), [cloud_model_seed.py](src/cloud_model_seed.py) | Combine frozen prior seasons with current games and estimate uncertainty |
 | Evaluation | [cloud_score.mjs](worker/cloud_score.mjs), [cloud_index.mjs](worker/cloud_index.mjs) | Score closed windows and check reconstructed levels against licensed releases when available |
 | Manual scenarios | [scanner.mjs](web/scanner.mjs), [scan-view.mjs](web/scan-view.mjs), [pricing.mjs](web/pricing.mjs) | Match the forecast to the reconstructed close, estimate both sides through fixing and keep quotes in page memory only |

@@ -92,6 +92,23 @@ On the 52 matched opening games for December’s seven-day forecasts, NoMoves sp
 
 The [Worker](../worker/cloud_market_trial.mjs) uses the existing morning seal and 45-minute pregame check. Forward scores the three new rules and 12 existing live forecasts on complete pairs. The historical ranking includes additional research variants and aliases. A missing side, different weights, stale seal or incomplete forecast withholds the combined score. The first eligible live game will show both projections and the four shares. Unavailable quotes remain gaps. No trade proceeds from this trial.
 
+### Weights after the first game
+
+We held the Market opener fixed and optimized nonnegative shares of Rotation, Depth and NoMoves summing to one. Since each splice already contains the same opener, weighting the splices preserves it exactly. The [solver](../src/optimized_study.py) uses the eight-decimal archives, integer cross-products and rational arithmetic to compare the interior optimum and three edges. The loss is squared error on the whole team window.
+
+The [replay](../web/optimized.json) keeps all 31 original forecasts and adds Walk-forward. It uses only starts at least one horizon before each new start to estimate the player weights. It averages the three splices equally until at least one window has ended. This controls the timing of the weights only. Market calibration, corrected boxes, realized schedules and previous inspection of outcomes still limit the comparison.
+
+| Days | Full fit after Market | Fitted RMSE | Walk-forward RMSE | Games with earlier results | Equal RMSE |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 7 | 100% Rotation | 194.64 | 194.77 | 151 of 184 | 194.93 |
+| 28 | 100% NoMoves | 430.14 | 432.55 | 0 of 86 | 432.55 |
+
+The weekly fit on starts through November 24 gave 52.22% to Rotation and 47.78% to NoMoves. Applied after those windows ended to December starts, it scored 171.83 versus 171.65 for equal thirds. Depth's zero weight in that fit says little about its independent value because the forecasts move together. The critic proposed pooling Depth and NoMoves and fitting prior seasons. Those seasons lack comparable Market inputs. We retained the full-window objective and used equal weights for cold starts.
+
+**Forward protocol.** From December 21 the frozen rules are aliases for existing forecasts. The [Worker](../worker/cloud_market_trial.mjs) keeps the 15 matched series and adds a four-row comparison for non-overlapping starts. It reserves the first complete pair's date and every subsequent eligible date at least one horizon later. All eligible pairs on a reserved date count. Missing scores cannot free an already reserved window. The `optimized` record gives the alias, first possible start, selection status, reserved, blocked and scored counts, and RMSE and MAE for all three splices and Equal splice. When opening metadata is corrected, a retry requires the captured identities, tips and recomputed schedule and outcomes to agree with the original records. It never changes an issued estimate or sealed score.
+
+The [profit audit](https://cme-nba-trading.pages.dev/audit) and [diagnostic script](../src/forecast_audit.py) cover selection, realized Cup matchups, tail errors and correlated exposure. The prior workflow still records missing quotes. Neither the fitted aliases nor the historical Walk-forward rule enter the scanner or authorize an order.
+
 ## Injury reports and starters
 
 The ECC council recommended [Sleeper](https://docs.sleeper.com/) for a private, noncommercial morning snapshot and [NBA.com](https://www.nba.com/termsofuse) for game-specific starters. The Sleeper player map returned NBA records. Its general news clock cannot verify when a particular status changed. The [ESPN injury page](https://www.espn.com/nba/injuries) is a manual check because of [automated access restrictions](https://disneytermsofuse.com/english/). We could not verify a supported free [Real](https://www.realapp.com/) feed. This decision concerns the new injury and lineup inputs. Review source permissions before any commercial or trading use.
