@@ -70,3 +70,14 @@ The next table measures **one team's error in one game**, with forecasts frozen 
 | Same host | 667 | 81.19 | 82.47 |
 
 Uneven rest coincided with larger misses on both sides. Opponents share a result, so these observations are dependent. For pairs with three or more nonneutral games we scored the home team once per game. Detroit versus New York had the largest average absolute miss at both horizons (159.12 and 163.56 points in three games). Such a small sample gives little reason to expect this pattern to repeat.
+
+### Does averaging player forecasts help?
+
+The same audit matches Rotation and Depth on issue date, team, games and actual points. A second variant gives equal weight to Rotation, Depth and their NoReports and NoHealth controls to reduce reliance on availability assumptions.
+
+| Test horizon | Windows | Rotation RMSE | Depth | Equal blend | Reduced health weight |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 7 days | 720 | 181.04 | 181.35 | 180.98 | 181.11 |
+| 28 days | 180 | 468.73 | 474.44 | 469.96 | 470.16 |
+
+The tiny weekly gain reversed at four weeks. Keep the existing forward rules. These are retrospective combinations of archived forecasts, with no new injury information and no independent profit sample.

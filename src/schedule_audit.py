@@ -1,5 +1,6 @@
 """Historical diagnostics for the frozen Paired model, independent of trading."""
 from collections import defaultdict
+import csv
 import gzip
 import json
 from datetime import date, timedelta
@@ -77,9 +78,34 @@ def audit(validation, test, scores, days):
     )
 
 
+def player_check(folder, days):
+    """Shrink injury effects and average two minutes projections at issue time."""
+    def rows(name):
+        with (folder / name).open() as source:
+            return [r for r in csv.DictReader(source)
+                    if r["split"] == "test" and int(r["days"]) == days]
+
+    errors = defaultdict(list)
+    seen = set()
+    for r, d in zip(rows("rotation_windows.csv"), rows("depth_windows.csv"), strict=True):
+        key = (r["start"], r["team"])
+        if key in seen or any(r[k] != d[k] for k in ("start", "team", "games", "actual")):
+            raise ValueError("Player windows are not uniquely matched")
+        seen.add(key)
+        rotation, depth = float(r["Rotation"]), float(d["Depth"])
+        reduced = (rotation + float(r["NoReports"]) + depth + float(d["NoHealth"])) / 4
+        for name, value in (("Rotation", rotation), ("Depth", depth),
+                            ("average", (rotation + depth) / 2), ("halfHealth", reduced)):
+            errors[name].append((value - float(r["actual"])) ** 2)
+    if not seen:
+        raise ValueError("No player windows")
+    return dict(n=len(seen), rmse={k: sqrt(mean(v)) for k, v in errors.items()})
+
+
 if __name__ == "__main__":
     archive = Path(__file__).resolve().parents[1] / "data/basketball.json.gz"
     games = json.loads(gzip.decompress(archive.read_bytes()))
     scores = outcomes(games, 2025)
-    print(json.dumps({days: audit(replay(games, 2024, days), replay(games, 2025, days), scores, days)
+    print(json.dumps({days: dict(audit(replay(games, 2024, days), replay(games, 2025, days), scores, days),
+                                 players=player_check(archive.parent, days))
                       for days in (7, 28)}, indent=2, allow_nan=False))

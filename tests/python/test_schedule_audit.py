@@ -27,3 +27,14 @@ class ScheduleAuditTests(unittest.TestCase):
         self.assertEqual(result["halfAdjusted"], 0)
         with self.assertRaisesRegex(ValueError, "Calibration"):
             audit([prior], [row], scores, 28)
+
+    def test_player_combinations_on_matched_archive(self):
+        from pathlib import Path
+        from schedule_audit import player_check
+
+        data = Path(__file__).resolve().parents[2] / "data"
+        for days, count, average, reduced in ((7, 720, 180.98, 181.11), (28, 180, 469.96, 470.16)):
+            result = player_check(data, days)
+            self.assertEqual(result["n"], count)
+            self.assertAlmostEqual(result["rmse"]["average"], average, places=2)
+            self.assertAlmostEqual(result["rmse"]["halfHealth"], reduced, places=2)
