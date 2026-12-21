@@ -153,3 +153,37 @@ The separate [Rotation comparison](ROTATION.md) scores a single December 21 issu
 Cloudflare confirmed this account already used its five free cron slots. The SQLite alarm needs none. [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [Durable Objects quotas](https://developers.cloudflare.com/durable-objects/platform/pricing/) apply across the account. Free capacity can be exhausted. An outage, late upstream feed, quota or changed schema may leave a stale issue. No plan change or paid service was activated.
 
 The original macOS LaunchAgent `com.nanu731.courtline.daily` was disabled and unloaded after the first cloud run. Its plist, programs and private files under `~/Library/Application Support/Courtline/` are preserved as a dated backup. Do not run both publishers concurrently. New cloud records are not mirrored to that backup.
+
+## Profit audit follow-up
+
+**Decision before the live sample.** Keep Daily and Scanner on Paired. Freeze Market for the opener, Rotation for later games at seven days and NoMoves at 28. Keep Equal splice and all three individual splices. The council favored fixing the opportunity set before looking at data availability. The counterargument was to restrict evaluation to production-identical observations. The historical archive cannot provide them. The solution is a descriptive replay, a separate prospective comparison, and zero capital. No result here is a return.
+
+### Reproduction and limits
+
+- Run `make verify`. [The Python audit](../src/forecast_audit.py) reproduces [the published summary](../web/optimized.json) under each horizon's `audit` key. [Node](../tests/node/test_cloud_score.mjs) checks all 678 Tuesday totals against observed boxes, reconstructs the two-team opening blends and compares ten Worker RMSEs and both reversal counts. The player portions use archived estimates. With the original private inputs, `python3 src/market_history.py | cmp - data/tuesday.csv` independently rebuilds [the cutoff archive](../data/tuesday.csv).
+- The eligible universe is both teams of each regular-season opener in [the original archive](../data/market_windows.csv). For incomplete pregame inputs the fallback uses Paired on **both** teams. It supplies no quote, execution or return. The 184 of 230 and 86 of 109 complete games score separately. Use original matched scores when comparing against the 32 historical rows. Use the fallback scores when asking what would happen on the whole observed schedule.
+- Historical calendar origins start Sunday November 8 and advance by a full horizon. This leaves six weekly starts and one longer start. The secondary Monday check starts November 9. The live fixed calendar begins Monday December 21. The separate daily comparison uses overlapping windows. Count all calendar dates, including days without a game. No reselection after a gap. Excluding November removes calibration starts. Starting December 6 avoids the known realized semifinal bracket leak. Neither step makes the previously inspected outcomes an untouched sample.
+- The Tuesday cutoff is the last Tuesday at or before the exclusive forecast endpoint. Compare the original projection and the forecast excluding contributions on and after the cutoff against **one** target. Leave game one untouched. A Monday short start has just the opener, so the player split cannot matter. A change of sign requires two nonzero opposite signs. The regular-season box total assumes timely publication. This cannot price a monthly listing, an early exit, a delayed fixing, a playoff or an award. See [CME Chapter 26](https://www.cmegroup.com/rulebook/CME/I/26.pdf#page=2).
+- Every historical sensitivity stays descriptive. Leave-one-club-out drops both sides of a club's openers. Leave-one-week-out drops seven consecutive start dates. Both leave some later opponent exposures intact. The earlier audit also inspects individual team errors, tails and the excluded subset. No test uses an opponent known only later to label a historical result as prospective.
+
+### Fixed player impact and publication lag
+
+With the same private inputs, `python3 src/market_history.py --box-lag` holds player impacts at their November 6 values, before evaluation. New players have neutral effects. Rates and roles continue to move with available boxes. The one-day delay withholds yesterday’s player boxes while retaining the team schedule for rest. This uses the same sportsbook opener, historical reports and realized schedule. It cannot reproduce the actual live injury and lineup releases.
+
+| Matched full-window RMSE | 368 weekly rows | 172 four-week rows |
+| --- | ---: | ---: |
+| Refit by date | 194.64 | 430.14 |
+| Frozen with yesterday’s player boxes | 194.03 | 434.41 |
+| Frozen with one extra day of delay | 194.08 | 435.64 |
+
+The live impact seed uses games through December 18. Reusing it on earlier starts would leak outcomes. The proxy shows why the four-week ranking should be treated cautiously. No strategy selection uses these scores.
+
+### Live records and failure handling
+
+The existing alarm, storage binding and public read paths are unchanged. [Each horizon](../worker/cloud_market_trial.mjs) keeps the original comparisons and adds `audit` for fixed starts and `daily` for every start. The primary denominator comes from the saved morning slate. If interrupted after the primary commit, the next trial can recover only that issue's own saved schedule. A missing morning has unknown game count. Each opening game counts once. Pending checks, missed checks, unavailable pairs and incomplete model sets stay distinct. Missing inputs never produce a scored Market pair.
+
+[The daily job](../worker/cloud_job.mjs) keeps normalized inputs privately. These include injury and lineup snapshots, the player cutoff, role projections, player totals after the scenario cutoff, schedule and pregame retrieval and save times. Sportsbook event time remains unknown. Only the first verified full-window outcome supplies the pre-Tuesday boxes. A later corrected tip must reconcile to that original score. Counts use games for coverage and team rows for Tuesday sign changes. RMSE, MAE and worst misses are in points. The live omission check removes one complete start or all opening pairs involving one team. Omission checks with nothing left are unavailable. Repeated dates are dependent. Free-tier quotas, source changes and missed reports can still cause gaps.
+
+### Execution remains disabled
+
+The [cloud journal](PAPER.md) records unavailable books for all 30 teams. The [private scenario replay](REPLAY.md) checks exact identity, permission, price age and size, reconciled methodology, official starting levels, declared costs and risk limits. It compares forecast error with midpoint error and reports delayed-price stress only if evidence exists. No trading plan has been activated. Do not infer authorization or price quality from file presence. Before any future test, verify the [December 31 amendment](https://www.cftc.gov/filings/orgrules/rules12152670557.pdf), official fixing and instrument calendar, account permissions, applicable costs, margin and the funding and loss assumptions. Missing quotes are gaps. Only actual broker records could establish fills or realized profits.

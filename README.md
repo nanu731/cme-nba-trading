@@ -6,7 +6,7 @@ Courtline forecasts how regular-season games could change the FutureSports perfo
 
 **Research only.** The chart shows an estimated index in points. It has no live futures prices. Without authorized quotes, the paper journal records a gap for each team and leaves profit and loss unknown. Courtline cannot place orders.
 
-Read the [profit audit](https://cme-nba-trading.pages.dev/audit) or its [400-word explanation](https://cme-nba-trading.pages.dev/audit#simple). The [weight study](docs/DAILY.md#weights-after-the-first-game) found no new full-sample winner. Forward tracks the original two splices on all eligible starts and on a separate set of non-overlapping dates.
+See [the Tuesday cutoff and missing-game retest](docs/DAILY.md#profit-audit-follow-up) and the [live coverage checks](https://cme-nba-trading.pages.dev/#forward). Read the [profit audit](https://cme-nba-trading.pages.dev/audit) or its [400-word explanation](https://cme-nba-trading.pages.dev/audit#simple). The [weight study](docs/DAILY.md#weights-after-the-first-game) found no new full-sample winner. Forward tracks the original two splices on all eligible starts and on a separate set of non-overlapping dates.
 
 ## Reviewing the code
 

@@ -96,7 +96,9 @@ def _combine(row, rows):
         row["Persistence" + suffix] = row[model] if gap * prior > 0 else (row[model] + row["Paired"]) / 2
 
 
-def _replay(past, season, boxes, reports, changes, *, today_models=(), tuesday=False):
+def _replay(past, season, boxes, reports, changes, *, today_models=(), tuesday=False, box_lag=None):
+    if box_lag is not None and (type(box_lag) is not int or box_lag not in (0, 1)):
+        raise ValueError("Unsupported player lag")
     opening = season[0]["date"]
     book, training, minutes = _train(past, boxes, reports, changes, opening)
     events = timeline(season, {})
@@ -104,10 +106,26 @@ def _replay(past, season, boxes, reports, changes, *, today_models=(), tuesday=F
     games = past + season
     rows = {}
     fitted = None
+    if box_lag is not None:
+        # Pin impacts through Nov 6 for both variants, before either evaluation.
+        anchor = _shift(FIRST, -1)
+        pending = advance(book, events, pending, anchor, boxes)
+        book.fit(anchor)
+        effects = {pid: rate[-1] for pid, rate in book.rates.items()}
     for start, days in _dates(opening):
+        if box_lag is not None and start < FIRST:
+            continue
         if start != fitted:
-            pending = advance(book, events, pending, start, boxes)
+            through = _shift(start, -(box_lag or 0))
+            pending = advance(book, events, pending, through, boxes)
             book.fit(start)
+            if box_lag is not None:
+                for pid, rate in book.rates.items():
+                    rate[-1] = effects.get(pid, 0.)
+                # The Worker has yesterday's team schedule even if player boxes lag.
+                for g in season:
+                    if through <= g["date"] < start:
+                        book.last[g["home"]] = book.last[g["away"]] = date.fromisoformat(g["date"]).toordinal()
             fitted = start
         end = _shift(start, days)
         segment = [g for g in season if start <= g["date"] < end]
@@ -147,7 +165,7 @@ def _replay(past, season, boxes, reports, changes, *, today_models=(), tuesday=F
     return [r for r in rows.values() if r["start"] >= FIRST]
 
 
-def history(*, today_models=(), tuesday=False):
+def history(*, today_models=(), tuesday=False, box_lag=None):
     """All 30 teams at every closed origin, conditional on the realized schedule."""
     folder = ROOT / "private/records" / CUTOFF
     checked(folder / "audit.json", AUDIT_SHA)
@@ -155,7 +173,8 @@ def history(*, today_models=(), tuesday=False):
     season = frozen_season(folder, issued)
     if any((g["date"] < CUTOFF) != (g[k] is not None) for g in season for k in ("h", "a")):
         raise ValueError("Incomplete season at cutoff")
-    return _replay(daily.previous_seasons(), season, *training_inputs(), today_models=today_models, tuesday=tuesday)
+    return _replay(daily.previous_seasons(), season, *training_inputs(),
+                   today_models=today_models, tuesday=tuesday, box_lag=box_lag)
 
 
 def training_inputs():
@@ -182,8 +201,33 @@ def tuesday_rows():
         raise ValueError("Unmatched calendar rows")
 
 
+def fixed_impact_scores(box_lag):
+    """Stress only the two frozen splices, on the same complete opening games."""
+    from blend_study import archive, PLAYERS
+    rows = {(r["start"], str(r["days"]), r["team"]): r
+            for r in history(today_models=PLAYERS, box_lag=box_lag) if r["today"] is not None}
+    result = {}
+    for days, model in (("7", "Rotation"), ("28", "NoMoves")):
+        errors = []
+        for ref in archive():
+            if ref["days"] != days or not ref["Market"]:
+                continue
+            r = rows[ref["start"], days, ref["team"]]
+            if (r["opp"] != ref["opp"] or r["actual"] != int(ref["actual"]) or
+                    abs(r["Paired"] - float(ref["Paired"])) > 1e-8):
+                raise ValueError("Changed test window")
+            opener = float(ref["Market"]) - r["Paired"] + r["today"]
+            errors.append(opener + r[model] - r[model+"Today"] - r["actual"])
+        result[days] = dict(rows=len(errors), rmse=float(np.sqrt(np.mean(np.square(errors)))),
+                            mae=float(np.mean(np.abs(errors))))
+    return result
+
+
 if __name__ == "__main__":
     import sys
+    if sys.argv[1:] == ["--box-lag"]:
+        print(json.dumps({lag: fixed_impact_scores(lag) for lag in (0, 1)}, allow_nan=False))
+        sys.exit(0)
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow("game_id days team date actual Paired Rotation Depth NoMoves".split())
     writer.writerows(tuesday_rows())

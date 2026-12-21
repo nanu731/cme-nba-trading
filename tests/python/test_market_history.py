@@ -72,3 +72,19 @@ class TestMarketHistory(unittest.TestCase):
             self.assertEqual(r["cut"]["Paired"], r["today"])
             self.assertEqual(2 * r["cut"]["actual"], r["actual"])
             self.assertEqual(r["cut"]["date"], "2026-11-10")
+
+    @patch("market_history.origins", return_value=[("2024-11-02", 7)])
+    @patch("market_history._dates", return_value=[(FIRST, 7)])
+    @patch("market_history.TEAMS", {"ATL", "DAL"})
+    def test_lagged_fixed_impact_never_requires_yesterdays_players(self, dates, origins):
+        games = [dict(fixture(), date=d) for d in ("2026-11-07", FIRST)]
+        with self.assertRaises(KeyError):
+            _replay(self.past, games, self.boxes, {}, {}, box_lag=0)
+        rows = _replay(self.past, games, self.boxes, {}, {}, box_lag=1)
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(r["games"] == 1 for r in rows))
+
+    def test_only_the_declared_player_lags_are_allowed(self):
+        for lag in (-1, 2):
+            with self.assertRaisesRegex(ValueError, "player lag"):
+                _replay([], [], {}, {}, {}, box_lag=lag)
