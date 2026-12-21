@@ -99,3 +99,24 @@ def run():
 
 if __name__ == "__main__":
     run()
+
+
+def portfolio_tail(days):
+    """Compare equal-weight forecast misses with and without common calendar shocks."""
+    blocks = {}
+    with (Path(__file__).resolve().parents[1] / "data/windows.csv").open() as source:
+        for row in csv.DictReader(source):
+            if row["split"] != "test" or int(row["days"]) != days:
+                continue
+            block = blocks.setdefault(row["start"], {})
+            if row["team"] in block:
+                raise ValueError("Duplicate team")
+            block[row["team"]] = float(row["Paired"]) - float(row["actual"])
+    teams = sorted(next(iter(blocks.values())))
+    if len(teams) != 30 or any(sorted(b) != teams for b in blocks.values()):
+        raise ValueError("Incomplete calendar block")
+    misses = np.array([[b[t] for t in teams] for b in blocks.values()])
+    rng = np.random.default_rng(20261221)
+    independent = misses[rng.integers(len(blocks), size=(10000, 30)), np.arange(30)]
+    return len(blocks), *(round(float(np.quantile(x.mean(axis=1), .95)), 2)
+                          for x in (misses, independent))

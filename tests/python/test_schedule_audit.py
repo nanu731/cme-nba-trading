@@ -50,3 +50,8 @@ class ScheduleAuditTests(unittest.TestCase):
         self.assertEqual(winter, -1)
         self.assertEqual(route("PHX", "LAL", "2026-03-10"), (km, 0))
         self.assertEqual(route("LAL", "PHX", "2026-01-10"), (km, 1))
+
+    def test_shared_calendar_comparison(self):
+        from sensitivity import portfolio_tail
+        self.assertEqual(portfolio_tail(7), (24, 7.03, 49.02))
+        self.assertEqual(portfolio_tail(28), (6, 15.61, 104.88))
