@@ -45,3 +45,28 @@ The two research windows do not coincide with a scheduled contract endpoint. Do 
 The [normalized basketball archive](../data/basketball.json.gz) contains only game dates, season, team codes, neutral-site flags and the six count fields per side required for this calculation. Future rows have no scores. It is an adaptation of the [SportsDataverse releases](../data/sources.json) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) with the changes documented above. The repository's software license does not replace data attribution requirements. No CME quote, official FSPI level or account record is included.
 
 [Reproduction](../src/reproduce.py) checks the decompressed hash against the manifest, rebuilds in a temporary folder, compares the published data and team report byte for byte and rechecks the issued forecasts. The verified runtime was Python 3.13.9 and NumPy 2.3.5 on macOS arm64. Different numerical libraries can change the last bits, so a byte difference should trigger inspection before treating another build as identical.
+
+## Where Paired missed
+
+[Schedule audit](../src/schedule_audit.py) replays these same non-overlapping blocks offline. Its JSON includes each team's absolute errors and coverage rates for the validation-calibrated 80% range. These are exploratory comparisons on an already examined season. The results do not justify team filters or changes to production weights.
+
+| 2025–26 team windows | Paired RMSE | Half Paired, half Adjusted RMSE | Lowest team MAE | Highest team MAE |
+| --- | ---: | ---: | --- | --- |
+| 7 days | 186.64 | 186.98 | Oklahoma City 105.86 | Indiana 215.13 |
+| 28 days | 488.32 | 488.56 | Boston 144.63 | San Antonio 653.53 |
+
+The equal blend lost slightly at both horizons. Each team's four-week average rests on only six windows. Comparing 30 teams makes extremes particularly unstable.
+
+The next table measures **one team's error in one game**, with forecasts frozen at each block start. Each horizon covers the same 1,177 games. Rest flags record whether a team played yesterday. The host comparison uses consecutive scheduled home-team identities as a rough indicator of movement. It cannot measure distance, time zones or actual travel. First appearances and neutral-site transitions have unknown host changes.
+
+| Condition | Team-games | Weekly forecast MAE | Four-week forecast MAE |
+| --- | ---: | ---: | ---: |
+| Home | 1,172 | 83.12 | 84.06 |
+| Away | 1,172 | 83.12 | 83.97 |
+| Equal rest flags | 1,768 | 81.60 | 82.52 |
+| Only this team played yesterday | 293 | 88.75 | 89.40 |
+| Only opponent played yesterday | 293 | 87.58 | 88.55 |
+| Host changed | 1,639 | 83.94 | 84.69 |
+| Same host | 667 | 81.19 | 82.47 |
+
+Uneven rest coincided with larger misses on both sides. Opponents share a result, so these observations are dependent. For pairs with three or more nonneutral games we scored the home team once per game. Detroit versus New York had the largest average absolute miss at both horizons (159.12 and 163.56 points in three games). Such a small sample gives little reason to expect this pattern to repeat.
