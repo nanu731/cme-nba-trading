@@ -1,0 +1,150 @@
+"""Retrospective basketball controls on closed 2026–27 windows, without market inputs."""
+import csv
+import json
+from collections import defaultdict
+from datetime import date, timedelta
+
+import numpy as np
+
+import daily
+from compare_windows import ROOT, league_drift
+from depth import Book, Minutes
+from depth_score import DEPTH
+from depth_study import SOURCES, advance, checked, close_block, forecast_block, timeline
+from forecast import MODELS, project
+from ingest import TEAMS
+from player_boxes import PLAYERS_SHA256
+from rotation import VARIANTS, predict, read_reports, target, window
+from rotation_study import INJURIES_SHA256, origins
+from run_daily import frozen_season
+
+FIRST = "2026-11-08"
+CUTOFF = "2026-12-20"  # exclusive
+AUDIT_SHA = "ac67aeb085cf5eac55a409df43014c38563a6e2a47125880d4d10504cdee5148"
+
+
+def _shift(start, days):
+    return (date.fromisoformat(start) + timedelta(days=days)).isoformat()
+
+
+def _dates(opening):
+    """Include one earlier, non-overlapping comparison where the season permits."""
+    dates = set()
+    for days in (7, 28):
+        start = FIRST
+        while _shift(start, days) <= CUTOFF:
+            dates.add((start, days))
+            prior = _shift(start, -days)
+            if prior >= opening:
+                dates.add((prior, days))
+            start = _shift(start, 1)
+    return sorted(dates)
+
+
+def _features(book, segment, reports, start, minutes):
+    fields = ("date", "home", "away", "neutral")
+    schedule = [{k: g[k] for k in fields} for g in segment]
+    x, sides = window(book, schedule, reports, start)
+    fixtures = [tuple(g[k] for k in fields) for g in schedule]
+    depth, audit = forecast_block(book, start, fixtures, reports, minutes)
+    if not np.array_equal(x["Rotation"], depth["Rotation"]):
+        raise ValueError("Inconsistent Rotation control")
+    x.update(depth)
+    return x, sides, audit
+
+
+def _train(games, boxes, reports, changes, opening):
+    """Use only completed prior seasons for the minutes and index coefficients."""
+    events = timeline(games, changes)
+    pending = next(events)
+    book = Book()
+    until, training, minutes = {}, defaultdict(list), defaultdict(Minutes)
+    fitted = None
+    for start, days in sorted(origins(games)):
+        end = _shift(start, days)
+        if start < until.get(days, "") or end > opening:
+            raise ValueError("Training overlap")
+        until[days] = end
+        if start != fitted:
+            pending = advance(book, events, pending, start, boxes)
+            book.fit(start)
+            fitted = start
+        segment = [g for g in games if start <= g["date"] < end]
+        if segment:
+            x, _, audit = _features(book, segment, reports, start, minutes[days])
+            training[days].append((x, np.array([v for g in segment for v in target(g)])))
+            close_block(audit, boxes, minutes[days])
+    advance(book, events, pending, opening, boxes)
+    # No 2026–27 opening or transaction lists. Start with observed affiliations
+    # and recent games only. A later appearance at another club updates ownership.
+    book.owner = book.team.copy()
+    book.since = dict.fromkeys(book.team, 0)
+    return book, training, minutes
+
+
+def _combine(row, rows):
+    """Keep independent paths for reported and silent Rotation."""
+    previous = rows.get((_shift(row["start"], -row["days"]), row["days"], row["team"]))
+    row["Team"] = row["Paired"]
+    row["Selected"] = row["Rotation"]
+    row["Half"] = (row["Paired"] + row["Rotation"]) / 2
+    row["Blend"] = row["Depth"] if row["days"] == 7 else .75 * row["Depth"] + .25 * row["Rotation"]
+    for suffix in ("", "Silent"):
+        model = "Rotation" + suffix
+        prior = previous[model] - previous["Paired"] if previous else 0
+        gap = row[model] - row["Paired"]
+        row["Persistence" + suffix] = row[model] if gap * prior > 0 else (row[model] + row["Paired"]) / 2
+
+
+def _replay(past, season, boxes, reports, changes):
+    opening = season[0]["date"]
+    book, training, minutes = _train(past, boxes, reports, changes, opening)
+    events = timeline(season, {})
+    pending = next(events)
+    games = past + season
+    rows = {}
+    fitted = None
+    for start, days in _dates(opening):
+        if start != fitted:
+            pending = advance(book, events, pending, start, boxes)
+            book.fit(start)
+            fitted = start
+        end = _shift(start, days)
+        segment = [g for g in season if start <= g["date"] < end]
+        x, sides, _ = _features(book, segment, reports, start, minutes[days])
+        # Overlapping evaluation windows never update either fit.
+        minutes[days].pending.clear()
+        estimates = predict(training[days], x, (*VARIANTS, *DEPTH))
+        estimates["RotationSilent"] = predict(
+            training[days], {"Rotation": x["NoReports"]}, ("Rotation",))["Rotation"]
+        teams = project(games, start, days)
+        drift = league_drift(games, start)
+        actual = np.array([v for g in segment for v in target(g)])
+        for team in sorted(TEAMS):
+            idx = [i for i, side in enumerate(sides) if side["team"] == team]
+            control = teams[team]
+            if len(idx) != control["games"]:
+                raise ValueError("Mismatched team schedules")
+            today = next((f["Paired"] for f in control["fixtures"] if f["date"] == start), None)
+            row = dict(start=start, days=days, team=team, actual=int(actual[idx].sum()),
+                       games=len(idx), today=today, Drift=drift * len(idx),
+                       **{m: control[m] for m in MODELS},
+                       **{m: float(values[idx].sum()) for m, values in estimates.items()})
+            _combine(row, rows)
+            rows[start, days, team] = row
+    return [r for r in rows.values() if r["start"] >= FIRST]
+
+
+def history():
+    """All 30 teams at every closed origin, conditional on the realized schedule."""
+    folder = ROOT / "private/records" / CUTOFF
+    checked(folder / "audit.json", AUDIT_SHA)
+    issued = json.loads((folder / "forecast.json").read_bytes())
+    season = frozen_season(folder, issued)
+    if any((g["date"] < CUTOFF) != (g[k] is not None) for g in season for k in ("h", "a")):
+        raise ValueError("Incomplete season at cutoff")
+    boxes = json.loads(checked("private/players.json.gz", PLAYERS_SHA256))
+    reports = read_reports(csv.DictReader(checked("private/injuries.csv", INJURIES_SHA256).decode().splitlines()))
+    changes = {kind: csv.DictReader(checked("data/" + name, SOURCES[name]).decode().splitlines())
+               for kind, name in (("trade", "trades.csv"), ("signing", "signings.csv"), ("opening", "opening.csv"))}
+    return _replay(daily.previous_seasons(), season, boxes, reports, changes)
