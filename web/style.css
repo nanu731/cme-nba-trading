@@ -154,16 +154,20 @@ figcaption span:last-child:before {height:9px;width:8px;border-block:2px solid #
 #backtest details table {margin-top:15px}
 #backtest .scroll {max-height:none;overflow-x:auto;padding:0}
 #marketReplay {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
-#backtest #marketRanks {max-height:410px;padding:0;border-left:1px solid var(--line)}
+#backtest #marketRanks {max-height:600px;padding:0;border-left:1px solid var(--line)}
 #backtest #marketRanks table {min-width:0}
-#marketReplay tbody tr:first-child {background:var(--tint);font-weight:600}
-#marketReplay td {padding-block:9px}
+:is(#marketReplay,#blendScores) tbody tr:first-child {background:var(--tint);font-weight:600}
+:is(#marketReplay,#blendScores,#blendTeams) tr>:nth-child(2) {text-align:left}
+:is(#marketReplay,#blendScores) td strong {color:var(--blue)}
+:is(#marketReplay,#blendScores,#blendTeams) td {padding-block:9px}
+#marketRanks:focus-visible,#blendTeams .scroll:focus-visible {outline-offset:-3px}
 #marketTrial {margin-bottom:20px}
 #marketTrial .scroll {overflow:auto;white-space:nowrap}
 #marketTrial h3 {font-size:16px}
 #marketTrial summary {padding:16px 22px;cursor:pointer;color:var(--blue)}
 @media(max-width:850px) {
   #marketReplay {grid-template-columns:minmax(0,1fr)}
+  #backtest #marketRanks {max-height:410px;border-left:0}
   #marketReplay :is(td,th),#marketTrial :is(td,th) {font-size:12px;padding-inline:6px;overflow-wrap:anywhere}
   #marketTrial .teamLogo:not([hidden]) + .fullName {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   #marketTrial .ahead {padding:16px}

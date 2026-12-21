@@ -363,10 +363,16 @@ async function run() {
       BOS:{...marketRow,opp:'ATL',Market:-2,DARKO:2,Mix:0}}
     const score=rmse=>({rmse,mae:rmse})
     const results={Market:score(3),Paired:score(6),DARKO:score(1),Mix:score(2)}
+    const estimates=Market=>({Market,Paired:8,Persistence:10,Rotation:12,Depth:4,NoMoves:6,
+      RotationHalf:(12+Market)/2,DepthHalf:(4+Market)/2,NoMovesHalf:(6+Market)/2,
+      RotationSplice:Market-1,DepthSplice:Market-3,NoMovesSplice:Market-5})
+    const combined={ATL:{...pair.ATL,blends:estimates(18)},BOS:{...pair.BOS,blends:estimates(-2)}}
+    const blendResults={Market:score(3),Paired:score(6),Persistence:score(5),Rotation:score(4),Depth:score(2),NoMoves:score(2),
+      RotationHalf:score(3.5),DepthHalf:score(2.5),NoMovesHalf:score(2.5),RotationSplice:score(1),DepthSplice:score(2),NoMovesSplice:score(1.5)}
     trial.market={scheduled:3,checked:2,windows:{
-      7:{due:'2027-01-11',teams:pair,pending:2,blocked:0,scored:2,matched:2,results,
+      7:{due:'2027-01-11',teams:combined,pending:2,blocked:0,scored:2,matched:2,results,blends:{scored:2,results:blendResults},
         common:{...results,Rotation:score(4),Persistence:score(5)}},
-      28:{due:'2027-02-01',teams:pair,pending:2,blocked:0,scored:0,matched:0,results:null,common:null}
+      28:{due:'2027-02-01',teams:pair,pending:2,blocked:0,scored:0,matched:0,results:null,common:null,blends:{scored:0,results:null}}
     }}
     const brokenPair=structuredClone(trial)
     delete brokenPair.market.windows[7].teams.BOS
@@ -375,6 +381,21 @@ async function run() {
     await waiting.locator('#trial select').waitFor()
     assert.match(await waiting.locator('#marketTrial').innerText(),/comparison unavailable/)
     assert.equal(await waiting.locator('#marketTrial table').count(),0)
+    const incompleteBlend=structuredClone(trial)
+    delete incompleteBlend.market.windows[7].teams.BOS.blends
+    await waiting.route('**/trial.json',r=>r.fulfill({json:incompleteBlend}))
+    const changedBlend=structuredClone(require('../../web/blends.json'))
+    changedBlend[7].models.Market.rmse++
+    await waiting.route('**/blends.json',r=>r.fulfill({json:changedBlend}))
+    await waiting.reload()
+    await waiting.locator('#trial select').waitFor()
+    assert.match(await waiting.locator('#marketTrial').innerText(),/Combined comparison unavailable/)
+    assert.equal(await waiting.locator('#marketTrial > table tbody tr').count(),4)
+    assert.equal(await waiting.locator('#blendScores, #blendTeams').count(),0)
+    await waiting.locator('nav a[href="#backtest"]').click()
+    await waiting.locator('#marketReplay').waitFor()
+    assert.match(await waiting.locator('#marketReplay').innerText(),/Combined replay unavailable/)
+    assert.equal(await waiting.locator('#marketRanks tbody tr').count(),22)
     await waiting.close()
     await page.route('**/trial.json',r=>r.fulfill({json:trial}))
     await find('nav a[href="#forward"]').click()
@@ -384,15 +405,24 @@ async function run() {
     const rotation=require('../../web/rotation.json')
     for(const n of [7,28]){
       await find('[data-days="'+n+'"]').click()
-      await find('#marketTrial .scroll').waitFor()
+      await find('#marketTrial > .scroll').waitFor()
       assert.match(await find('#marketTrial').innerText(),/2 of 3 games processed, including failed checks and late attempts. 1 with a saved pair/)
-      assert.equal(await find('#marketTrial .scroll tbody tr').count(),2)
-      assert.deepEqual(await find('#marketTrial .scroll tbody tr').first().locator('td').allTextContents().then(r=>r.slice(3)),
+      assert.equal(await find('#marketTrial > .scroll tbody tr').count(),2)
+      assert.deepEqual(await find('#marketTrial > .scroll tbody tr').first().locator('td').allTextContents().then(r=>r.slice(3)),
         ['+8','+18','+14','+16'])
       if(n===7){
         assert.deepEqual(await find('#marketTrial > table tbody tr').first().locator('td').allTextContents(),['DARKO','1.00','1.00'])
-        await find('#marketTrial summary').click()
-        assert.equal(await find('#marketTrial details tbody tr').count(),6)
+        await find('#marketTrial summary').first().click()
+        assert.equal(await find('#marketTrial details[open] tbody tr').count(),6)
+        assert.equal(await find('#blendScores tbody tr').count(),12)
+        assert.deepEqual(await find('#blendScores tbody tr').first().locator('td').allTextContents(),['1','Rotation splice','1.00','1.00'])
+        assert.match(await find('#marketTrial').innerText(),/2 matched team forecasts scored/)
+        await find('#blendTeams summary').press('Enter')
+        assert.equal(await find('#blendTeams tbody tr').count(),6)
+        assert.deepEqual(await find('#blendTeams tbody tr').first().locator('td').allTextContents(),
+          [names.ATL,'Rotation','+12','+18','+15','+17'])
+        assert.deepEqual(await find('#blendTeams tbody tr').last().locator('td').allTextContents(),
+          [names.BOS,'NoMoves','+6','−2','+2','−7'])
         await find('#trial select').waitFor()
         assert.match(await find('#trial').innerText(),/through Jan 2, 2027/)
         assert.equal(await find('#trial .scroll tbody tr').count(),30)
@@ -411,6 +441,8 @@ async function run() {
         }
       }else{
         assert.match(await find('#marketTrial').innerText(),/0 scored/)
+        assert.match(await find('#marketTrial').innerText(),/No combined forecasts/)
+        assert.equal(await find('#blendScores, #blendTeams').count(),0)
         assert.equal(await find('#marketTrial > table').count(),0)
         await find('#trial select').waitFor({state:'detached'})
         assert.match(await find('#trial').innerText(),/No complete set/)
@@ -433,12 +465,23 @@ async function run() {
       assert.equal(await find('#backtest > .paper').count(),7)
       const market=require('../../web/market.json')[n]
       assert.match(await find('#marketReplay').innerText(),new RegExp(market.games+' of '+market.eligible+' games'))
-      const ranked=Object.entries(market.models).sort((a,b)=>a[1].rmse-b[1].rmse)
-      assert.deepEqual(await find('#marketRanks tbody tr').evaluateAll(rows=>rows.map(r=>[...r.cells].map(c=>c.textContent))),
-        ranked.map(([name,m])=>[name,m.rmse.toFixed(2),m.mae.toFixed(2)]))
+      const blends=require('../../web/blends.json')[n]
+      const checkRanks=async (panel,sample)=>{
+        const ranked=Object.entries(sample.models).sort((a,b)=>a[1].rmse-b[1].rmse)
+        assert.equal(ranked.length,28)
+        assert.deepEqual(await panel.locator('tbody tr').evaluateAll(rows=>rows.map(r=>[...r.cells].map(c=>c.textContent))),
+          ranked.map(([name,m])=>[String(1+ranked.findIndex(([,s])=>s.rmse===m.rmse)),
+            name.replace(/(.+)Half$/,'$1 50/50').replace(/Splice$/,' splice'),m.rmse.toFixed(2),m.mae.toFixed(2)]))
+      }
+      await checkRanks(find('#marketRanks'),blends)
+      assert.match(await find('#marketReplay').innerText(),new RegExp(blends.leaveOneOut[blends.bestCombo]+' of '+blends.dates+' checks'))
       if(n===7){
-        await find('#marketReplay summary').click()
-        assert.equal(await find('#marketReplay details tbody tr').count(),Object.keys(market.december.models).length)
+        assert.match(await find('#marketReplay').innerText(),/On December starts/)
+        for(const [i,sample] of [blends.december,blends.november].entries()){
+          const subset=find('#marketReplay details').nth(i)
+          await subset.locator('summary').click()
+          await checkRanks(subset,sample)
+        }
       }else assert.match(await find('#marketReplay').innerText(),/No full 28-day window/)
       assert.equal(await find('#depthModels tbody tr').nth(1).locator('td').nth(2).innerText(),depth.models.Depth.rmse.toFixed(2))
       assert.equal(await find('#depthCheck svg').count(),6)
@@ -470,6 +513,9 @@ async function run() {
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+hash)
         if(hash==='#forward'){
           await find('[data-days="7"]').click()
+          await find('#blendTeams summary').press('Enter')
+          assert(await find('#blendScores').evaluate(el=>el.scrollWidth<=el.clientWidth),width+' combined scores')
+          assert(await find('#blendTeams .scroll').isVisible())
           await find('#trial select').selectOption('latest')
           assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),width+' daily trial')
         }
