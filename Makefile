@@ -8,3 +8,4 @@ test:
 
 verify: test
 	$(PYTHON) src/reproduce.py
+	node scripts/market_replay.mjs

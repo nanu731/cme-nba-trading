@@ -17,3 +17,5 @@
   Cache-Control: no-cache
 /depth.json
   Cache-Control: no-cache
+/market.json
+  Cache-Control: no-cache
