@@ -385,7 +385,7 @@ async function run() {
     for(const n of [7,28]){
       await find('[data-days="'+n+'"]').click()
       await find('#marketTrial .scroll').waitFor()
-      assert.match(await find('#marketTrial').innerText(),/2 of 3 games checked. 1 with a saved pair/)
+      assert.match(await find('#marketTrial').innerText(),/2 of 3 games processed, including failed checks and late attempts. 1 with a saved pair/)
       assert.equal(await find('#marketTrial .scroll tbody tr').count(),2)
       assert.deepEqual(await find('#marketTrial .scroll tbody tr').first().locator('td').allTextContents().then(r=>r.slice(3)),
         ['+8','+18','+14','+16'])

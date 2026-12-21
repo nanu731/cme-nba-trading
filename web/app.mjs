@@ -367,7 +367,7 @@ function pregamePanel(trial){
   const today=rows.length?'<div class="scroll" role="region" tabindex="0" aria-label="Pregame forecasts in index points">'+
     table(['Team','Opponent','Saved',...marketModels],rows.map(([code,r])=>
       [club(code),club(r.opp),stamp(r.at),...marketModels.map(k=>signed(r[k]))]))+'</div>':''
-  return intro+'<p>'+label(day(trial.start),true)+' · '+m.checked+' of '+m.scheduled+' games checked. '+
+  return intro+'<p>'+label(day(trial.start),true)+' · '+m.checked+' of '+m.scheduled+' games processed, including failed checks and late attempts. '+
     (w.due?rows.length/2+' with a saved pair. '+(rows.length?'First check for results on '+label(day(w.due),true)+'.':
       'No matched forecasts yet.'):'No full '+days+'-day window left this season.')+'</p></div>'+today+
     '<div class="ahead"><h3>Errors on the same team forecasts</h3>'+
