@@ -78,9 +78,10 @@ test('missing, stale, late and failed observations cannot create forecasts',asyn
 })
 
 test('all combinations require a matching morning seal for both teams and score only once',async()=>{
-  for(const scenario of ['valid','partial','late','different','invalid']){
+  for(const scenario of ['valid','partial','late','different','invalid','stale','missing']){
     const db=setup()
-    const issuedUtc=scenario==='late'?start+'T16:20:00Z':start+'T15:16:00Z'
+    const issuedUtc=scenario==='late'?start+'T16:20:00Z':
+      scenario==='stale'?'2026-12-24T15:16:00Z':start+'T15:16:00Z'
     const roles={issuedUtc,windows:{}}
     for(const n of [7,28]){
       const games=n===7?2:10,Paired=n===7?20:50
@@ -91,6 +92,7 @@ test('all combinations require a matching morning seal for both teams and score 
         const row={Depth:25,NoMoves:30,DepthToday:2,NoMovesToday:5,RotationToday:1}
         if(team==='ATL' && scenario==='partial')continue
         if(team==='ATL' && scenario==='invalid')row.NoMovesToday=NaN
+        if(team==='ATL' && scenario==='missing')row.DepthToday=null
         roles.windows[n][team]=row
       }
       db.put('trial/'+start+'/'+n,morning)
@@ -103,14 +105,22 @@ test('all combinations require a matching morning seal for both teams and score 
       assert.equal(w.pending,2)
       assert.deepEqual(w.blends,{scored:0,results:null})
       if(scenario!=='valid'){
-        for(const team of ['BOS','ATL'])assert(!w.teams[team].blends)
+        for(const team of ['BOS','ATL']){
+          assert(!w.teams[team].blends)
+          assert(!w.teams[team].weights)
+        }
         continue
       }
       const b=w.teams.BOS.blends
-      assert.equal(Object.keys(b).length,12)
+      assert.equal(Object.keys(b).length,15)
+      assert.deepEqual(w.teams.BOS.weights,w.teams.ATL.weights)
+      assert(Math.abs(w.teams.BOS.weights.Market-.7)<1e-8)
       assert(Math.abs(b.RotationSplice-51)<1e-8)
       assert(Math.abs(b.DepthSplice-53)<1e-8)
       assert(Math.abs(b.NoMovesSplice-55)<1e-8)
+      assert(Math.abs(b.EqualSplice-53)<1e-8)
+      assert(Math.abs(b.Fixed-(23+.75*30+.25*8/3))<1e-8)
+      assert(Math.abs(b.Matchup-(23+.7*30+.3*8/3))<1e-8)
       const end=w.due,read=()=>marketReport(db,null,end).windows[n]
       assert.equal(read().blends.scored,0)
       const teams={}
@@ -119,9 +129,42 @@ test('all combinations require a matching morning seal for both teams and score 
       const done=read()
       assert.equal(done.blends.scored,2)
       assert.equal(done.matched,2)
-      assert.equal(Object.keys(done.blends.results).length,12)
+      assert.equal(Object.keys(done.blends.results).length,15)
       assert(Math.abs(done.blends.results.RotationSplice.mae-40)<1e-8)
+      for(const name of ['Matchup','Fixed','EqualSplice']){
+        const x=b[name],y=w.teams.ATL.blends[name]
+        assert.equal(done.blends.results[name].mae,(Math.abs(x)+Math.abs(y))/2)
+        assert.equal(done.blends.results[name].rmse,Math.sqrt((x*x+y*y)/2))
+      }
       assert.deepEqual(read(),done)
     }
+  }
+})
+
+test('old totals and incomplete pairs cannot dilute the matched scores',async()=>{
+  for(const scenario of ['old totals','old row','missing opponent blend','different weights']){
+    const db=setup(),issuedUtc=start+'T15:16:00Z',day=start+'/7'
+    const base={games:2,Paired:20,Rotation:22,Persistence:21}
+    const role={Depth:25,NoMoves:30,DepthToday:2,NoMovesToday:5,RotationToday:1}
+    db.put('trial/'+day,{issuedUtc,teams:{BOS:base,ATL:base}})
+    db.put('depth/'+start,{issuedUtc,windows:{7:{BOS:role,ATL:role}}})
+    await captureMarket(db,target,()=>target,()=>[pair])
+    const state=db.read('marketState/7'),rows=db.read('market/'+day)
+    if(scenario==='old totals'){
+      state.blendCount=2
+      state.blendTotals={Market:{abs:20,sq:200}}
+      db.put('marketState/7',state)
+    }else{
+      if(scenario==='different weights')rows.ATL.weights={...rows.ATL.weights,Market:.8}
+      else if(scenario==='old row')delete rows.ATL.blends.Fixed
+      else delete rows.ATL.blends
+      db.put('market/'+day,rows)
+    }
+    const endExclusive='2027-01-01',final={games:2,estimate:20,actual:1}
+    db.put('score/'+day,{start,days:7,endExclusive,played:[game],teams:{BOS:final,ATL:final}})
+    const done=marketReport(db,null,endExclusive).windows[7]
+    assert.equal(done.scored,2)
+    assert.deepEqual(done.blends,{scored:0,results:null})
+    assert.deepEqual(db.read('marketState/7').blendTotals,state.blendTotals)
   }
 })

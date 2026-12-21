@@ -4,6 +4,10 @@ import {add,dateET} from './cloud_data.mjs'
 import {market,quotes} from './cloud_market.mjs'
 
 const models=['Paired','Market','DARKO','Mix']
+const players=['Rotation','Depth','NoMoves']
+const labels=['Paired','Market','Persistence',...players,
+  ...players.flatMap(k=>[k+'Half',k+'Splice']),'Matchup','Fixed','EqualSplice']
+const complete=row=>labels.every(k=>Number.isFinite(row.blends?.[k]))
 const key=(date,n)=>'market/'+date+'/'+n
 const entries=(keys,f)=>Object.fromEntries(keys.map(k=>[k,f(k)]))
 
@@ -15,6 +19,29 @@ export function blends({Market,Paired,Rotation,Persistence,Depth,NoMoves},today)
     values[name+'Splice']=values[name]-today[name+'Today']+opening
   }
   return Object.values(values).every(Number.isFinite)?values:null
+}
+
+// Reversing the teams reverses each signed half-gap, so both receive the same weights.
+export function matchup(rows){
+  if(!Array.isArray(rows) || rows.length!==2 ||
+      !rows.every(r=>r && ['Paired',...players].every(k=>Number.isFinite(r[k+'Today']))))return null
+  const values=rows.map(r=>blends(r,r))
+  if(!values.every(Boolean))return null
+  const opening=rows.map(r=>({Market:r.Market-r.Paired+r.PairedToday,...entries(players,k=>r[k+'Today'])}))
+  const gap=k=>(opening[0][k]-opening[1][k])/2
+  const marketGap=gap('Market'),Market=Math.min(1,.5+Math.abs(marketGap)/200)
+  const agreement=entries(players,k=>1/(1+Math.abs(gap(k)-marketGap)/100))
+  const sum=f=>players.reduce((s,k)=>s+f(k),0)
+  const total=sum(k=>agreement[k])
+  const weights={Market,...entries(players,k=>(1-Market)*agreement[k]/total)}
+  const result=opening.map((today,i)=>{
+    const later=sum(k=>values[i][k]-today[k])/3
+    const Matchup=later+Market*today.Market+sum(k=>weights[k]*today[k])
+    const Fixed=later+.75*today.Market+.25*sum(k=>today[k])/3
+    const EqualSplice=later+today.Market
+    return {blends:{...values[i],Matchup,Fixed,EqualSplice},weights}
+  })
+  return result.every(complete)?result:null
 }
 
 export function revision(issue,n,{id,tip,home,away,p,d},at,morning,roles){
@@ -29,13 +56,15 @@ export function revision(issue,n,{id,tip,home,away,p,d},at,morning,roles){
     return {id,tip,opp:codes[1-i],at,games:rows[i].games,Paired,Market,DARKO,Mix}
   })
   // Compare whole pairs from the same morning seal. Never use pre-tip previews.
-  if(roles && morning?.issuedUtc===roles.issuedUtc && Date.parse(roles.issuedUtc)<=Date.parse(at)){
-    const forecasts=codes.map((code,i)=>{
-      const base=morning.teams[code],role=roles.windows[n]?.[code],row=result[code]
+  const sealed=Date.parse(roles?.issuedUtc)
+  if(roles && morning?.issuedUtc===roles.issuedUtc && sealed>=Date.parse(issue.issuedUtc) &&
+      sealed<=Date.parse(at) && dateET(sealed)===issue.start){
+    const forecasts=matchup(codes.map((code,i)=>{
+      const base=morning.teams?.[code],role=roles.windows?.[n]?.[code],row=result[code]
       if(!role || base?.Paired!==row.Paired || base.games!==row.games)return null
-      return blends({...base,...role,Market:row.Market},{...role,PairedToday:changes[i]})
-    })
-    if(forecasts.every(Boolean))codes.forEach((code,i)=>{result[code].blends=forecasts[i]})
+      return {...role,...base,Market:row.Market,PairedToday:changes[i]}
+    }))
+    if(forecasts)codes.forEach((code,i)=>Object.assign(result[code],forecasts[i]))
   }
   return result
 }
@@ -54,7 +83,21 @@ function metrics(totals,count){
   return entries(Object.keys(totals),k=>({rmse:Math.sqrt(totals[k].sq/count),mae:totals[k].abs/count}))
 }
 
-function score(db,state,day,n){
+// All labels share one denominator. Never mix older totals or half a game into it.
+function compatible({blendTotals,blendCount}){
+  if(blendCount===0)return !Object.keys(blendTotals).length
+  return Number.isSafeInteger(blendCount) && blendCount>0 && blendCount%2===0 &&
+    Object.keys(blendTotals).length===labels.length && labels.every(k=>
+      [blendTotals[k]?.abs,blendTotals[k]?.sq].every(v=>Number.isFinite(v) && v>=0))
+}
+
+function sameWeights(a,b){
+  const keys=['Market',...players]
+  return a?.Market>=.5 && keys.every(k=>Number.isFinite(a[k]) && a[k]>=0 && a[k]===b?.[k]) &&
+    Math.abs(keys.reduce((s,k)=>s+a[k],0)-1)<1e-12
+}
+
+function score(db,state,day,n,canBlend){
   const outcome=db.read('score/'+day+'/'+n)
   if(outcome?.start!==day || outcome.days!==n || outcome.endExclusive!==add(day,n))return false
   const issued=db.read(key(day,n)),morning=db.read('trial/'+day+'/'+n)
@@ -64,20 +107,27 @@ function score(db,state,day,n){
         ((g.home===code && g.away===r.opp)||(g.away===code && g.home===r.opp))))return false
     if(!Number.isSafeInteger(final?.actual)||final.games!==r.games||final.estimate!==r.Paired)return false
   }
+  const matches=code=>{
+    const r=issued[code],other=morning?.teams?.[code]
+    return other && other.Paired===r.Paired && other.games===r.games &&
+      Number.isFinite(other.Rotation) && Number.isFinite(other.Persistence) && Date.parse(morning.issuedUtc)<=Date.parse(r.at)
+  }
   const teams={}
   for(const [code,r] of Object.entries(issued)){
     const row={...r,actual:outcome.teams[code].actual}
     teams[code]=row
     addErrors(state.total,row,models)
     state.scored++
-    const other=morning?.teams[code]
-    if(other?.Paired===r.Paired && other.games===r.games && morning.issuedUtc<=r.at){
+    if(matches(code)){
+      const other=morning.teams[code]
       row.Rotation=other.Rotation
       row.Persistence=other.Persistence
       addErrors(state.common,row,[...models,'Rotation','Persistence'])
       state.matched++
-      if(r.blends){
-        addErrors(state.blendTotals,{...r.blends,actual:row.actual},Object.keys(r.blends))
+      const opp=issued[r.opp]
+      if(canBlend && opp?.opp===code && opp.id===r.id && opp.tip===r.tip && matches(r.opp) &&
+          complete(r) && complete(opp) && sameWeights(r.weights,opp.weights)){
+        addErrors(state.blendTotals,{...r.blends,actual:row.actual},labels)
         state.blendCount++
       }
     }
@@ -97,21 +147,23 @@ export function marketReport(db,issue,start,slate=[]){
     const state=db.read(id)??{queue:[],total:{},common:{},scored:0,matched:0}
     state.blendTotals??={}
     state.blendCount??=0
+    const canBlend=compatible(state)
     const due=issue?.start===start && add(start,n)<=add(issue.lastRegularGame,1)?add(start,n):null
     const teams=db.read(key(start,n))??{}
     if(Object.keys(teams).length&&!state.queue.includes(start))state.queue.push(start)
     let blocked=0,pending=0
     state.queue=state.queue.filter(day=>{
       if(add(day,n)<=start){
-        if(score(db,state,day,n))return false
+        if(score(db,state,day,n,canBlend))return false
         blocked++
       }
       pending+=Object.keys(db.read(key(day,n))).length
       return true
     })
     db.put(id,state)
+    const scored=canBlend?state.blendCount:0
     windows[n]={teams,due,pending,blocked,scored:state.scored,matched:state.matched,
-      blends:{scored:state.blendCount,results:metrics(state.blendTotals,state.blendCount)},
+      blends:{scored,results:metrics(state.blendTotals,scored)},
       results:metrics(state.total,state.scored),common:metrics(state.common,state.matched),latest:state.latest??null}
   }
   return {scheduled:slate.length,checked,windows}
