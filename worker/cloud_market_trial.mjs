@@ -2,7 +2,7 @@
 // earns a score, even if another model has a forecast for the same game.
 import {add,dateET} from './cloud_data.mjs'
 import {market,quotes} from './cloud_market.mjs'
-import {score as pairedScore} from './cloud_score.mjs'
+import {score as pairedScore,cutScore,cutoffs} from './cloud_score.mjs'
 import {last} from './cloud_index.mjs'
 
 const models=['Paired','Market','DARKO','Mix']
@@ -178,12 +178,15 @@ function auditMetrics(totals,games){
   return result
 }
 
-function concentration(gains){
+function concentration({gains,opening,byDate,scored}){
   const values=Object.values(gains)
   if(!values.length)return null
   const total=values.reduce((s,x)=>s+x,0)
-  return {teams:values.length,wins:values.filter(x=>x>0).length,
-    robust:values.length>1?values.filter(x=>total-x>0).length:null}
+  const omissions=Object.values(opening).filter(o=>o.games<scored)
+  const dates=Object.values(byDate)
+  return {teams:values.length,wins:values.filter(x=>x>0).length,checks:omissions.length,
+    robust:omissions.length?omissions.filter(o=>total>o.gain).length:null,
+    dates:dates.length,robustDates:dates.length>1?dates.filter(x=>total>x).length:null}
 }
 
 // Seal Paired for every opening game before selecting on source availability.
@@ -210,7 +213,11 @@ function checkPairs(db,audit,block,start,rows){
         r.games===t.games && r.Paired===t.Paired && complete(r) && r.blends.Paired===t.Paired
     }) && sameWeights(rows[home].weights,rows[away].weights)
     if(matched)audit.matched++
-    else audit.missed++
+    else{
+      audit.missed++
+      const reason=!check?'noCheck':check.pairs?.some(p=>p.id===id)?'incomplete':'noPair'
+      audit.gaps[reason]++
+    }
     for(const code of [home,away]){
       const t=teams[code]
       t.matched=matched
@@ -232,32 +239,51 @@ function gradeAudit(db,audit,{day,teams,slate},n,observed,start){
     if(row.matched){
       const gain=(row.EqualSplice-row.actual)**2-(row[aliases[n]]-row.actual)**2
       audit.gains[code]=(audit.gains[code]??0)+gain
+      audit.byDate[day]=(audit.byDate[day]??0)+gain
+      // A team exclusion removes both sides of all its opening games.
+      for(const team of [code,row.opp]){
+        const group=audit.opening[team]??={games:0,gain:0}
+        group.gain+=gain
+        if(team===code)group.games++
+      }
     }
   }
   const scored=slate.filter(g=>teams[g.home].matched).length
   audit.scored+=scored
   audit.fallback+=slate.length-scored
+  // Use the same box vintage as the sealed score even on a corrected-tip retry.
+  const cuts=audit.tuesday??={blocked:0,sums:{}}
+  try{
+    const excess=db.read('depth/'+day)?.excess?.[n]??cutoffs(day)[n]
+    const sums=cutScore(db.read('issue/'+day),n,teams,excess,outcome.beforeTuesday,start)
+    for(const [k,v] of Object.entries(sums))cuts.sums[k]=(cuts.sums[k]??0)+v
+  }catch{cuts.blocked++}
   audit.blocks++
-  db.once('auditScore/'+day+'/'+n,{start:day,teams})
+  db.once((audit.daily?'dailyScore/':'auditScore/')+day+'/'+n,{start:day,teams})
   return true
 }
 
 // The season calendar advances even when a whole morning was missed. Its game
 // count is unknown and must never be reconstructed from a later schedule.
-function calendarAudit(db,state,issue,start,n,slate,rows,observed){
-  const audit=state.audit??={next:first,origins:0,missedDays:0,emptyDays:0,scheduled:0,
-    matched:0,missed:0,scored:0,fallback:0,blocks:0,queue:[],results:{},full:{},gains:{}}
+function calendarAudit(db,state,issue,start,n,slate,rows,observed,daily=false){
+  const stride=daily?1:n
+  const audit=state[daily?'daily':'audit']??={daily,gaps:{noCheck:0,noPair:0,incomplete:0},next:first,origins:0,missedDays:0,emptyDays:0,scheduled:0,
+    matched:0,missed:0,scored:0,fallback:0,blocks:0,queue:[],results:{},full:{},gains:{},opening:{},byDate:{}}
   while(audit.next && audit.next<=start){
     const day=audit.next
     if(day===start && issue?.start!==day)break
     audit.origins++
-    if(day<start)audit.missedDays++
-    else if(!slate.length)audit.emptyDays++
+    // A failed player attempt may leave a durable morning without a trial.
+    // Recover only its original inputs, never a later release of the schedule.
+    const sealed=day===start?issue:db.read('issue/'+day)
+    const games=day===start?slate:db.read('capture/'+day)?.slate
+    if(sealed?.start!==day || !Array.isArray(games))audit.missedDays++
+    else if(!games.length)audit.emptyDays++
     else{
-      audit.scheduled+=slate.length
-      audit.queue.push(reserve(issue,n,slate))
+      audit.scheduled+=games.length
+      audit.queue.push(reserve(sealed,n,games))
     }
-    audit.next=add(day,2*n)<=add(last,1)?add(day,n):null
+    audit.next=add(day,n+stride)<=add(last,1)?add(day,stride):null
   }
   let blocked=0
   audit.queue=audit.queue.filter(block=>{
@@ -268,10 +294,13 @@ function calendarAudit(db,state,issue,start,n,slate,rows,observed){
     return true
   })
   const {next,origins,missedDays,emptyDays,scheduled,matched,missed,scored,fallback,blocks}=audit
-  return {first,alias:aliases[n],next,origins,missedDays,emptyDays,scheduled,matched,missed,
+  const {sums,blocked:cutBlocked}=audit.tuesday??{sums:{},blocked:0}
+  const tuesday={blocked:cutBlocked,rows:sums.rows??0,matched:sums.matched??0,flips:sums.flips??0,
+    rmse:sums.rows?entries(['rolling','aligned','paired','equal','flat'],k=>Math.sqrt(sums[k]/sums.rows)):null}
+  return {gaps:audit.gaps,tuesday,first,alias:aliases[n],next,origins,missedDays,emptyDays,scheduled,matched,missed,
     pending:scheduled-matched-missed,blocked,blocks,scored,fallback,
     results:auditMetrics(audit.results,scored),full:auditMetrics(audit.full,scored+fallback),
-    concentration:concentration(audit.gains)}
+    concentration:concentration(audit)}
 }
 
 // Called inside the existing transaction after Paired scoring and on each capture.
@@ -303,9 +332,10 @@ export function marketReport(db,issue,start,slate=[],newStarts=[],observed){
       return true
     })
     const audit=calendarAudit(db,state,issue,start,n,slate,teams,observed)
+    const daily=calendarAudit(db,state,issue,start,n,slate,teams,observed,true)
     db.put(id,state)
     const scored=canBlend?state.blendCount:0
-    windows[n]={teams,due,pending,blocked,scored:state.scored,matched:state.matched,audit,
+    windows[n]={teams,due,pending,blocked,scored:state.scored,matched:state.matched,audit,daily,
       blends:{scored,results:metrics(state.blendTotals,scored)},
       optimized:{alias:sample.alias,first:sample.first,selected:sample.starts.includes(start),
         reserved:sample.starts.length,blocked:sample.starts.filter(day=>add(day,n)<=start).length-sample.blocks,

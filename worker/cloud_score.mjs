@@ -143,3 +143,47 @@ export function rotationScore(frozen,paired,days) {
   return {days,freezeHash:ROTATION_SHA,pairedHash,pairedRmse:paired.rmse,teams:results,
     rmse:rms(rows,error),mae:mean(rows,r=>Math.abs(error(r))),bias:mean(rows,error)}
 }
+
+// Scenarios only. No contract listing, publication time or official close is inferred.
+export function cutoffs(start){
+  return entries([7,28],n=>{
+    const end=add(start,n)
+    return {date:add(end,-((new Date(end).getUTCDay()+5)%7))}
+  })
+}
+
+// Remove only the player contributions from Tuesday onward. The opener always stays.
+export function cutScore(issue,n,rows,cut,observed,today){
+  const {start}=issue,end=cutoffs(start)[n].date
+  check(end===cut.date && today>=add(start,n),'Invalid Tuesday window')
+  const games=observed.filter(g=>start<=g.date && g.date<end)
+  const totals={rows:0,matched:0,flips:0,aligned:0,rolling:0,paired:0,equal:0,flat:0}
+  for(const [code,r] of Object.entries(rows)){
+    const base=issue.teams.find(t=>t.code===code)[n]
+    const fixtures=base.fixtures.filter(f=>f.date<end)
+    check(r.Paired===base.estimate && fixtures[0]?.date===start && fixtures[0].opp===r.opp &&
+      rows[r.opp]?.opp===code && rows[r.opp].matched===r.matched,'Mismatched opener')
+    const paired=fixtures.reduce((s,f)=>s+f.change,0)
+    let rolling=r.Paired, aligned=paired, equal=paired
+    if(r.matched){
+      const extra=cut[code]
+      rolling=r[n===7?'RotationSplice':'NoMovesSplice']
+      aligned=rolling-extra[n===7?'Rotation':'NoMoves']
+      equal=r.EqualSplice-(extra.Rotation+extra.Depth+extra.NoMoves)/3
+      totals.matched++
+    }
+    let actual=0
+    for(const f of fixtures){
+      const game=games.find(g=>g.date===f.date && ((g.home===code && g.away===f.opp) ||
+        (g.away===code && g.home===f.opp)))
+      actual+=game.home===code?points(game.h,game.a):points(game.a,game.h)
+    }
+    totals.rows++
+    if(rolling*aligned<0)totals.flips++
+    for(const [k,value] of Object.entries({paired,rolling,aligned,equal,flat:0})){
+      check(Number.isFinite(value) && Number.isSafeInteger(actual),'Incomplete cutoff')
+      totals[k]+=(value-actual)**2
+    }
+  }
+  return totals
+}

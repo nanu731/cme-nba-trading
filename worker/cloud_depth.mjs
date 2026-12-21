@@ -80,7 +80,7 @@ function project(state,code,squad,model,lead,[play,duration]){
   return profile(minutes,state.recent[code],state.players,state.league)
 }
 
-export function depth(seed,issue,games,news){
+export function depth(seed,issue,games,news,excess){
   const state=history(seed,issue,games,seed.depth)
   const {teams,start}=issue
   const squads={},result={7:{},28:{}}
@@ -105,6 +105,7 @@ export function depth(seed,issue,games,news){
         const value=matchup(profiles[t.code][f.date],profiles[f.opp][f.date],f,weights)
         if(!Number.isFinite(value))throw new Error('Invalid depth estimate')
         row[model]+=value
+        if(excess && f.date>=excess[n].date)excess[n][t.code][model]+=value
         if(f.date===start)row[model+'Today']=value
       }
     }

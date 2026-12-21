@@ -355,7 +355,7 @@ test('calendar trial freezes the slate, counts both sides together and grades Pa
     assert.equal(done.blocked,0)
     assert.equal(done.scored,1)
     assert.equal(done.fallback,1)
-    assert.deepEqual(done.concentration,{teams:2,wins:1,robust:1})
+    assert.deepEqual(done.concentration,{teams:2,wins:1,checks:0,robust:null,dates:1,robustDates:null})
     const graded=db.read('auditScore/'+anchor+'/'+n)
     assert.equal(graded.teams.BOS.matched,true)
     assert.equal(graded.teams.CHI.matched,false)
@@ -391,4 +391,29 @@ test('a missed check and incomplete player pair stay in the calendar denominator
   assert.equal(a.results,null)
   assert.equal(a.concentration,null)
   assert.deepEqual(a.full.RotationSplice,a.full.Paired)
+})
+
+test('recover a sealed morning after an interruption before the trial transaction',()=>{
+  const db=setup()
+  calendar(db)
+  const read=()=>marketReport(db,null,add(anchor,1)).windows[7].audit
+  const a=read()
+  assert.equal(a.missedDays,0)
+  assert.equal(a.scheduled,2)
+  assert.equal(a.missed,2)
+  assert.deepEqual(read(),a)
+})
+
+test('rolling coverage includes off-cycle games and separates source gaps from missed alarms',async()=>{
+  const db=setup(),day=add(anchor,1)
+  const {issue,slate,at}=calendar(db,day)
+  marketReport(db,issue,day,slate)
+  await captureMarket(db,at,()=>at,()=>[])
+  const w=marketReport(db,null,add(day,1)).windows[7]
+  assert.equal(w.audit.scheduled,0)
+  assert.equal(w.daily.scheduled,2)
+  assert.deepEqual(w.daily.gaps,{noCheck:1,noPair:1,incomplete:0})
+  assert.equal(w.daily.missed,2)
+  assert.equal(w.daily.missedDays,1)
+  assert.equal(w.daily.pending,0)
 })

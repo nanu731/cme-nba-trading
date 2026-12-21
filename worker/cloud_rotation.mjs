@@ -193,7 +193,7 @@ export function history(seed,issue,games,depth) {
   return {players,recent,league,dates}
 }
 
-export function rotation(seed,issue,games,news) {
+export function rotation(seed,issue,games,news,excess) {
   const {start,teams}=issue
   const {players,recent,league}=history(seed,issue,games)
   const box={}, result={7:{},28:{},today:{7:{},28:{}}}
@@ -203,10 +203,12 @@ export function rotation(seed,issue,games,news) {
     today[t.code]=production(t.code,recent[t.code],players,league,news)
   for(const n of [7,28]) for(const t of teams) {
     let estimate=0,current=0
+    if(excess)excess[n][t.code]={Rotation:0,Depth:0,NoMoves:0}
     for(const f of t[n].fixtures){
       const profiles=f.date===start?today:box
       const value=matchup(profiles[t.code],profiles[f.opp],f,seed.weights[n])
       estimate+=value
+      if(excess && f.date>=excess[n].date)excess[n][t.code].Rotation+=value
       if(f.date===start)current=value
     }
     if(!Number.isFinite(estimate)) throw new Error('Invalid rotation estimate')

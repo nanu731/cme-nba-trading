@@ -6,7 +6,7 @@ import {marketReport,lead} from './cloud_market_trial.mjs'
 import {trial,seal} from './cloud_trial.mjs'
 import {forecast} from './cloud_model.mjs'
 import {indexes,last} from './cloud_index.mjs'
-import {score,forwardScore,rotationScore} from './cloud_score.mjs'
+import {score,forwardScore,rotationScore,cutoffs} from './cloud_score.mjs'
 
 export function publicIssue(issue){
   const {issuedUtc,start,through,seasonGames,model,lastRegularGame}=issue
@@ -40,6 +40,11 @@ function scoreDue(db,observed,start,{forward,rotation}){
         const result=score(issued,original,observed,days,start)
         if(days!==1)result.played=observed.filter(g=>g.date===origin)
           .map(({id,tip,home,away})=>({id,tip,home,away}))
+        if(days!==1){
+          const stop=cutoffs(origin)[days].date
+          result.beforeTuesday=observed.filter(g=>g.date>=origin && g.date<stop)
+            .map(({date,home,away,h,a})=>({date,home,away,h,a}))
+        }
         db.once(key,result)
       }catch{blocked++}
     }
@@ -112,6 +117,7 @@ export async function run(db,initial,clock=Date.now,load=collect,loadPlayers=pla
       let predictions=null,playerThrough=db.read(cutoffKey)??null
       const beforeTip=()=>dateET(clock())===start && clock()<(data.tip??Infinity)
       let control=null,context=null,roles=null
+      const excess=cutoffs(start)
       if(!playerThrough && issue && add(start,7)<=add(last,1) && beforeTip()){
         try{
           const batch=await loadPlayers(data.season,start,initial.playerSeed)
@@ -122,11 +128,11 @@ export async function run(db,initial,clock=Date.now,load=collect,loadPlayers=pla
           if(data.slate?.length && beforeTip()){
             const [injuries,five]=await Promise.all([loadNews(db,start,clock),loadFive(start,data.slate,clock)])
             const news={names:batch.names,injuries,lineups:five,coverage:{}}
-            predictions=rotation(initial.playerSeed,modelIssue,batch.games,news)
+            predictions=rotation(initial.playerSeed,modelIssue,batch.games,news,excess)
             context={start,seasonGames,batch,injuries,five,slate:data.slate,coverage:news.coverage}
             if(initial.playerSeed.depth){
               try{
-                roles=depth(initial.playerSeed,modelIssue,batch.games,news)
+                roles=depth(initial.playerSeed,modelIssue,batch.games,news,excess)
                 for(const n of [7,28])for(const code of teams)
                   roles[n][code].RotationToday=predictions.today[n][code]
               }catch(error){
@@ -154,9 +160,10 @@ export async function run(db,initial,clock=Date.now,load=collect,loadPlayers=pla
         if(summary.issuedUtc){
           db.once(cutoffKey,playerThrough)
           if(context){
-            if(roles)db.once('depth/'+start,{issuedUtc:issued,windows:roles})
+            if(roles)db.once('depth/'+start,{issuedUtc:issued,windows:roles,excess})
             db.put('pregame',context)
-            db.once('morning/'+start,{five:context.five,coverage:context.coverage})
+            db.once('morning/'+start,{five:context.five,coverage:context.coverage,
+              injuries:context.injuries,issuedUtc:issued,playerThrough,version:'calendar-v1'})
             summary.availability={at:context.injuries.at,sleeper:context.injuries.ok,teams:context.coverage}
           }else if(previous?.start===start)summary.availability=previous.availability
         }

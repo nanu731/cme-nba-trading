@@ -104,3 +104,13 @@ test('insufficient positive projections and malformed minute fits cannot produce
   play.pop()
   assert.throws(()=>depth(seed,issue,[]),/Invalid minute/)
 })
+
+test('private excess sums start on Tuesday and preserve both full forecasts',()=>{
+  const {seed,issue}=example()
+  const cut={7:{date:'2026-12-22'},28:{date:'2026-12-28'}}
+  const r=rotation(seed,issue,[],null,cut),d=depth(seed,issue,[],null,cut)
+  assert.equal(d[28].ATL.NoMoves,80)
+  assert.equal(r[28].BOS,2*r[7].BOS)
+  assert.deepEqual(cut[28].ATL,{Rotation:r[7].ATL,Depth:40,NoMoves:40})
+  assert.deepEqual(cut[7].BOS,{Rotation:0,Depth:0,NoMoves:0})
+})

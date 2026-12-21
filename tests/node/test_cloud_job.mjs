@@ -185,6 +185,12 @@ test('corrected tip recovers Market only with the original schedule and sealed P
   const recovered=await tick('2027-01-01')
   assert.equal(recovered.blocked,0)
   assert.equal(recovered.scored,2)
+  const cut=recovered.audit.tuesday
+  assert.equal(cut.rows,2)
+  assert.equal(cut.matched,0)
+  assert.equal(cut.blocked,0)
+  assert.equal(cut.rmse.paired,cut.rmse.aligned)
+  assert.deepEqual((await tick('2027-01-01')).audit.tuesday,cut)
   assert.equal((await tick('2027-01-02')).scored,2)
   assert.deepEqual(db.read(key),sealed)
 })

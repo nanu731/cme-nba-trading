@@ -107,3 +107,96 @@ test('Rotation reuses the sealed Paired outcomes without borrowing intervals',()
     assert.throws(()=>rotationScore(wrong,paired,days))
   }
 })
+
+import {cutoffs,cutScore} from '../../worker/cloud_score.mjs'
+import {matchup} from '../../worker/cloud_market_trial.mjs'
+import {points} from '../../worker/cloud_data.mjs'
+test('Tuesday scenarios keep one common target and count missing openers',()=>{
+  assert.deepEqual(cutoffs('2026-12-21'),{7:{date:'2026-12-22'},28:{date:'2027-01-12'}})
+  assert.equal(cutoffs('2026-12-22')[7].date,'2026-12-29')
+  const first='2026-11-16',n=7,cut=cutoffs(first)[n]
+  const issue=forecast(observed.map(g=>g.date<first?g:{...g,h:null,a:null}),first,first+'T15:05Z')
+  const rows={}
+  for(const t of issue.teams){
+    if(t[n].fixtures[0]?.date!==first)continue
+    rows[t.code]={Paired:t[n].estimate,matched:false,opp:t[n].fixtures[0].opp}
+  }
+  const grade=()=>cutScore(issue,n,rows,cut,observed,today)
+  const baseline=grade()
+  assert.equal(baseline.rows,Object.keys(rows).length)
+  assert(baseline.rows>0)
+  assert.equal(baseline.aligned,baseline.paired)
+  assert.equal(baseline.equal,baseline.paired)
+  assert.throws(()=>cutScore(issue,n,rows,cut,observed,first))
+  for(const [team,r] of Object.entries(rows)){
+    r.matched=true
+    r.RotationSplice=r.EqualSplice=r.Paired
+    cut[team]={Rotation:30,Depth:-30,NoMoves:0}
+  }
+  assert.equal(grade().matched,baseline.rows)
+  assert.notEqual(grade().aligned,baseline.paired)
+  cut.date='2026-11-18'
+  assert.throws(grade)
+})
+
+test('Tuesday scoring reproduces every archived opener including missing Market pairs',()=>{
+  // The three pinned CSVs contain only simple numeric, date and team fields.
+  function csv(name){
+    const [fields,...rows]=readFileSync('data/'+name+'.csv','utf8').trim().split('\n').map(line=>line.split(','))
+    return rows.map(row=>Object.fromEntries(fields.map((key,i)=>[key,row[i]])))
+  }
+  const key=r=>[r.game_id,r.days,r.team].join('/')
+  const cuts=new Map(csv('tuesday').map(r=>[key(r),r]))
+  const openings=new Map(csv('blend_inputs').map(r=>[key(r),r]))
+  const report=JSON.parse(readFileSync('web/optimized.json'))
+  const pairs=new Map(),issues={},totals={7:{},28:{}}
+  for(const r of csv('market_windows')){
+    const id=r.game_id+'/'+r.days
+    if(!pairs.has(id))pairs.set(id,[])
+    pairs.get(id).push(r)
+  }
+  for(const pair of pairs.values()){
+    assert.equal(pair.length,2)
+    const {start,days}=pair[0],n=Number(days)
+    const issue=issues[start]??=forecast(observed.map(g=>g.date<start?g:{...g,h:null,a:null}),start,start+'T15:05Z')
+    const rows={},cut=cutoffs(start)[n]
+    const matched=!!pair[0].Market
+    const predictions=matched ? matchup(pair.map(r=>{
+      const opening=openings.get(key(r))
+      assert.equal(opening.start,start)
+      openings.delete(key(r))
+      return Object.fromEntries(Object.entries({...r,...opening}).map(([k,v])=>[k,Number(v)]))
+    })) : []
+    for(const [i,r] of pair.entries()){
+      const c=cuts.get(key(r)),code=r.team
+      cuts.delete(key(r))
+      assert.equal(c.date,cut.date)
+      assert.equal(!!r.Market,matched)
+      const base=issue.teams.find(t=>t.code===code)[n]
+      close(base.estimate,Number(r.Paired))
+      const fixtures=base.fixtures.filter(f=>f.date<cut.date)
+      close(fixtures.reduce((sum,f)=>sum+f.change,0),Number(c.Paired))
+      let actual=0
+      for(const g of observed){
+        if(g.date<start || g.date>=cut.date)continue
+        if(g.home===code)actual+=points(g.h,g.a)
+        if(g.away===code)actual+=points(g.a,g.h)
+      }
+      assert.equal(actual,Number(c.actual))
+      rows[code]={...predictions[i]?.blends,opp:r.opp,matched,Paired:base.estimate}
+      cut[code]=Object.fromEntries(['Rotation','Depth','NoMoves'].map(k=>[k,r[k]-c[k]]))
+    }
+    const result=cutScore(issue,n,rows,cut,observed,'2026-12-20')
+    for(const [k,v] of Object.entries(result))totals[n][k]=(totals[n][k]??0)+v
+  }
+  assert.equal(cuts.size,0)
+  assert.equal(openings.size,0)
+  const models={aligned:'Frozen',rolling:'Uncut',equal:'EqualSplice',paired:'Paired',flat:'Flat'}
+  for(const n of [7,28]){
+    const t=totals[n],expected=report[n].audit.tuesday.all
+    assert.equal(t.rows,2*expected.eligible)
+    assert.equal(t.matched,2*expected.games)
+    assert.equal(t.flips,expected.flips)
+    for(const [k,name] of Object.entries(models))close(Math.sqrt(t[k]/t.rows),expected.scores[name].rmse)
+  }
+})
