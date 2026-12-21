@@ -476,3 +476,52 @@ test('a later decision for another size cannot change the fixing methodology',()
     assert.equal(run(next,now+86400000).decisions,conflict?0:1)
   }
 })
+
+// Isolated synthetic depth scenarios. Nothing is written to the journal.
+const order = {
+  id: 'first', size: 'micro', side: 'long', requested: 5, fair: 100, fee: 0.1, slip: 1,
+  marginUSD: 10, stressLossUSD: 5, bids: [[90, 2]], asks: [[94, 1], [96, 2], [98, 4]],
+}
+const simulate = (...events) => analysis.syntheticPortfolio(protocol, events)
+
+test('walks the book up to the edge limit and settles only filled lots with all costs', () => {
+  const result = simulate(order, { id: 'first', settlement: 100 })
+  // 98 ties after costs. Net on the first three lots is .4 + .2 + .2.
+  assert.equal(result.orders[0].status, 'partial')
+  assert.equal(result.orders[0].filled, 3)
+  assert.equal(result.orders[0].average, 286 / 3)
+  assert.equal(result.orders[0].impactUSD, 0.4)
+  assert.equal(result.netUSD, 0.8)
+  assert.equal(result.reservedUSD, 0)
+  assert.equal(result.synthetic, true)
+})
+
+test('shorts take descending bids once and cap size against open risk and capital', () => {
+  const short = { ...order, fair: 80, side: 'short', bids: [[90, 2], [88, 1]], stressLossUSD: 15 }
+  const next = { ...order, id: 'second', marginUSD: 121 }
+  const result = simulate(short, next, { id: short.id, settlement: 89 })
+  assert.equal(result.orders[0].filled, 3)
+  assert.equal(result.netUSD, -0.5)
+  assert.equal(result.orders[1].status, 'rejected')
+  assert.equal(simulate({ ...short, requested: 2 }).orders[0].status, 'filled')
+  assert.equal(simulate(order).reservedUSD, 45)
+})
+
+test('stops entries after drawdown or manual stop but accepts remaining settlements', () => {
+  const result = simulate(order, { id: 'first', settlement: -100 }, { ...order, id: 'second' })
+  assert.equal(result.halted, true)
+  assert.equal(result.maxDrawdownUSD, 59.2)
+  assert.equal(result.orders[1].status, 'halted')
+  const stopped = simulate(order, { stop: true }, { ...order, id: 'second' }, { id: 'first', settlement: 100 })
+  assert.equal(stopped.netUSD, 0.8)
+  assert.equal(stopped.halted, true)
+})
+
+test('never invents depth or consumes a snapshot twice', () => {
+  for (const asks of [[], undefined, [[90, 1]], [[95, 1], [94, 2]], [[94, 0]], [[94, 1.5]]]) {
+    assert.throws(() => simulate({ ...order, asks }), /depth/)
+  }
+  assert.throws(() => simulate(order, order), /duplicate/)
+  assert.throws(() => simulate({ id: 'first', settlement: 91 }), /settlement/)
+  assert.equal(simulate({ ...order, fair: 96 }).orders[0].status, 'rejected')
+})

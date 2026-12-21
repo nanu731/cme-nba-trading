@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { price } from '../web/pricing.mjs'
+import { contractCosts, price } from '../web/pricing.mjs'
 
 export const teams = new Set(('ATL BOS BKN CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM ' +
   'MIA MIL MIN NOP NYK OKC ORL PHI PHX POR SAC SAS TOR UTA WAS').split(' '))
@@ -350,4 +350,94 @@ if (import.meta.main) {
     console.error('No replay results.', error instanceof SyntaxError ? 'Invalid JSON' : error.code || error.message)
     process.exitCode = 1
   }
+}
+
+// Synthetic fixtures only. Never called by the journal, private CLI or cloud job.
+// Each entry event supplies one independent arrival snapshot, best price first.
+function ladder(rows, direction) {
+  check(Array.isArray(rows) && rows.length > 0, 'Missing depth')
+  let last
+  for (const row of rows) {
+    check(Array.isArray(row) && row.length === 2 && Number.isSafeInteger(row[0]) &&
+      Number.isSafeInteger(row[1]) && row[1] > 0 &&
+      (last === undefined || direction * (row[0] - last) > 0), 'Invalid depth')
+    last = row[0]
+  }
+}
+
+// Integer tenths of a microdollar, matching price(). Fail closed on overflow.
+function exact(n) {
+  check(Number.isSafeInteger(n), 'Unsafe synthetic portfolio amount')
+  return n
+}
+
+const units = usd => exact(Math.round(usd * 1e7))
+
+export function syntheticPortfolio(plan, events) {
+  check([plan.capitalUSD, plan.lossLimitUSD, plan.minimumEdgeUSD].every(money) &&
+    plan.capitalUSD >= plan.lossLimitUSD && plan.lossLimitUSD > 0, 'Invalid scenario limits')
+  const capital = units(plan.capitalUSD), limit = units(plan.lossLimitUSD)
+  const open = new Map(), seen = new Set(), orders = []
+  let net = 0, peak = 0, drawdown = 0, margin = 0, risk = 0, halted = false
+  for (const event of events) {
+    if (event.stop === true) {
+      halted = true
+      continue
+    }
+    const { id, settlement } = event
+    check(reference(id), 'Missing scenario ID')
+    if (Object.hasOwn(event, 'settlement')) {
+      const position = open.get(id)
+      check(position && Number.isSafeInteger(Math.round(settlement * 100)) &&
+        Math.round(settlement * 100) / 100 === settlement, 'Invalid scenario settlement')
+      for (const { inputs, quantity } of position.lots) {
+        const pnl = price({ ...inputs, fair: settlement })[position.side]
+        net = exact(net + exact(units(pnl) * quantity))
+      }
+      open.delete(id)
+      risk -= position.risk
+      margin -= position.margin
+      peak = Math.max(peak, net)
+      drawdown = Math.max(drawdown, exact(peak - net))
+      if (drawdown >= limit) halted = true
+      continue
+    }
+    check(!seen.has(id), 'Unexpected duplicate scenario ID')
+    seen.add(id)
+    const { side, bids, asks, requested, marginUSD, stressLossUSD, size, fee, slip, fair } = event
+    check(['long', 'short'].includes(side) && Number.isSafeInteger(requested) && requested > 0 &&
+      [marginUSD, stressLossUSD, fee].every(x => money(x) && x > 0), 'Invalid synthetic order')
+    ladder(bids, -1)
+    ladder(asks, 1)
+    check(bids[0][0] < asks[0][0], 'Crossed depth')
+    const loss = units(stressLossUSD), deposit = units(marginUSD)
+    const budget = exact(capital + Math.min(0, net) - margin - risk)
+    const room = exact(limit - (peak - net) - risk)
+    const cap = halted ? 0 : Math.max(0, Math.min(requested,
+      Math.floor(budget / exact(deposit + loss)), Math.floor(room / loss)))
+    const buy = side === 'long', book = buy ? asks : bids
+    const lots = []
+    let filled = 0, value = 0
+    for (const [level, available] of book) {
+      const inputs = { size, fee, slip, fair, bid: buy ? bids[0][0] : level, ask: buy ? level : asks[0][0] }
+      if (price(inputs)[side] <= plan.minimumEdgeUSD || filled === cap) break
+      const quantity = Math.min(cap - filled, available)
+      lots.push({ inputs, quantity })
+      filled += quantity
+      value = exact(value + exact(quantity * level))
+    }
+    const impact = Math.abs(exact(value - exact(filled * book[0][0])))
+    const status = halted ? 'halted' : !filled ? 'rejected' : filled === requested ? 'filled' : 'partial'
+    orders.push({ id, status, requested, filled, average: filled ? value / filled : null,
+      impactUSD: exact(impact * contractCosts({ size, fee, slip }).units) / 10 })
+    if (filled) {
+      const position = { lots, side, risk: exact(loss * filled), margin: exact(deposit * filled) }
+      risk = exact(risk + position.risk)
+      margin = exact(margin + position.margin)
+      check(risk <= limit - (peak - net) && margin + risk <= capital + Math.min(0, net), 'Unsafe scenario reservation')
+      open.set(id, position)
+    }
+  }
+  return { synthetic: true, orders, halted, netUSD: net / 1e7, maxDrawdownUSD: drawdown / 1e7,
+    open: open.size, reservedUSD: exact(margin + risk) / 1e7 }
 }
