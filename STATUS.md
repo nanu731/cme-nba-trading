@@ -2,6 +2,14 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](docs/SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Independent checklist review · December 21
+
+Started at ecc7ffc. [Pages release](https://158bf961.cme-nba-trading.pages.dev) from a418ba8 passed both five-width Chrome suites locally and in production. Added session pins, a manual depth ladder, unavailable portfolio measures, contract directory and projected calendar. The Worker is unchanged. Its last published run still showed December 20, 30 gaps and a December 21 15:05 UTC alarm.
+
+[Access review](docs/DATA_ACCESS.md) and [player and schedule diagnostics](docs/STUDY.md#where-paired-missed) support keeping Paired and the frozen trials. The [synthetic book](docs/REPLAY.md#synthetic-order-book-stress-tests) exercises sizing, depth, partial fills and stops offline only. No estimates of trading returns. Both R checks and make verify passed with the project reference Python 3.13 and NumPy 2.3.5 after two alternative environments failed byte-for-byte seed reproduction.
+
+Next check the morning and pregame issues. Wait for observations before grading either horizon. No verified free automated feed, broker-specific margin, official daily record grant or order connection. No new spending, accounts or outreach.
+
 ## Profit audit follow-up
 
 Started from clean main at 08642fe. [Methods, limitations and results](docs/DAILY.md#profit-audit-follow-up) and the [updated report](https://cme-nba-trading.pages.dev/audit#retest) cover the fixed starts, all scheduled openers, Tuesday scenarios and delayed player boxes. The five council perspectives and peer reviews favored freezing the denominator and testing execution separately. The stricter objection remains valid. There is no independent historical profit sample. Keep Paired on Daily and Scanner and the two frozen splices under observation with capital at $0.
