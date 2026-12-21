@@ -18,4 +18,6 @@ class ForecastAuditTests(unittest.TestCase):
             self.assertGreater(*r["rest_rmse"])
             self.assertLess(r["excluded_paired_rmse"], r["compared"]["Paired"]["rmse"])
         self.assertEqual(results["opponents"]["games"], 1230)
+        self.assertEqual(results["future_opponents"], {"7": 8, "28": 18})
+        self.assertEqual(results["after_quarterfinals"]["games"], 29)
         self.assertAlmostEqual(results["opponents"]["correlation"], -.978723, places=6)

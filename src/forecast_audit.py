@@ -1,12 +1,13 @@
 """Reproduce the risk diagnostics. No futures prices, executions or P&L."""
 from collections import Counter
+from datetime import date, timedelta
 import json
 from math import ceil, fsum, sqrt
 from statistics import correlation, pstdev
 
 from blend_study import INPUT_SHA, INPUTS, ROOT, archive, checked, matched
 from compare_windows import _frozen_inputs
-from matchup_study import forecast_pairs
+from matchup_study import comparison, forecast_pairs
 from optimized_study import fit
 from rotation import target
 
@@ -61,6 +62,17 @@ def run():
     results = {days: audit([r for r in rows if r["days"] == days],
                            [r for r in raw if r["days"] == days and not r["Market"]])
                for days in ("7", "28")}
+    # In the realized schedule these teams advance to Dec 8. Count rows issued
+    # before their own quarterfinal ended but already including that game.
+    qualifiers = dict(ATL="2026-12-04", SAS="2026-12-04", BOS="2026-12-05", MEM="2026-12-05")
+    results["future_opponents"] = Counter(
+        r["days"] for r in rows if r["start"] <= qualifiers.get(r["team"], "")
+        and date.fromisoformat(r["start"]) + timedelta(days=int(r["days"])) > date(2026, 12, 8))
+    after = [r for r in rows if r["days"] == "7" and r["start"] >= "2026-12-06"]
+    eligible = sum(r["days"] == "7" and r["start"] >= "2026-12-06" for r in raw)//2
+    scores = comparison(after, eligible)
+    results["after_quarterfinals"] = dict(games=scores["games"], eligible=eligible,
+        rmse={k: scores["models"][k]["rmse"] for k in ("RotationSplice", "NoMovesSplice", "EqualSplice")})
     games, _ = _frozen_inputs()
     pairs = [target(g) for g in games if g["season"] == 2025]
     home, away = zip(*pairs)
