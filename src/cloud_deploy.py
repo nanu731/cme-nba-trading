@@ -26,7 +26,7 @@ def modules():
         rotation=frozen("web/rotation-forward.json","8dd73a8c600b17ff7ab87886465ebbc15ceeacd92cfad536788f21400cfeef5a"))
     files={name:(ROOT/"worker"/name).read_text() for name in ("cloud_worker.mjs","cloud_data.mjs",
            "cloud_index.mjs","cloud_model.mjs","cloud_seed.mjs","cloud_job.mjs","cloud_score.mjs",
-           "cloud_players.mjs","cloud_rotation.mjs","cloud_trial.mjs")}
+           "cloud_players.mjs","cloud_rotation.mjs","cloud_trial.mjs","cloud_market.mjs","cloud_market_trial.mjs")}
     files["initial.mjs"]="export default "+json.dumps(initial,separators=(",",":"))
     return files
 
@@ -35,6 +35,7 @@ def deploy():
     wrangler=Path.home()/"Library/Application Support/Courtline/node_modules/.bin/wrangler"
     config=dict(name="courtline-nba-daily",main="cloud_worker.mjs",compatibility_date="2026-06-01",
                 workers_dev=True,preview_urls=False,
+                compatibility_flags=["global_fetch_strictly_public"],
                 durable_objects=dict(bindings=[dict(name="DESK",class_name="Courtline")]),
                 migrations=[dict(tag="v1",new_sqlite_classes=["Courtline"])])
     with TemporaryDirectory() as tmp:

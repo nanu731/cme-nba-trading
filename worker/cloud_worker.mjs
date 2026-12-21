@@ -1,6 +1,7 @@
 import {DurableObject} from 'cloudflare:workers'
 import {dateET} from './cloud_data.mjs'
-import {run,nextRun,nextPreview,refresh} from './cloud_job.mjs'
+import {captureMarket} from './cloud_market_trial.mjs'
+import {run,nextRun,nextEvent,refresh} from './cloud_job.mjs'
 import initial from './initial.mjs'
 
 export class Courtline extends DurableObject {
@@ -20,12 +21,18 @@ export class Courtline extends DurableObject {
     // Keep the following attempt scheduled even when a feed fails or the isolate restarts.
     const now=Date.now(), next=nextRun(now)
     if(next)await this.ctx.storage.setAlarm(next)
-    const target=this.db.read('nextPreview')
-    if(target && target<=now && dateET(target)===dateET(now)){
-      await this.schedulePreview(now,next)
-      try{await refresh(this.db,initial.playerSeed,target)}
-      catch{this.db.once('previewError/'+target,true)}
-      return
+    const event=this.db.read('nextEvent')
+    if(event && event.at<=now && dateET(event.at)===dateET(now)){
+      await this.scheduleEvent(now,next)
+      if(event.market){
+        try{await captureMarket(this.db,event.at)}
+        catch{this.db.once('marketError/'+event.at,true)}
+      }
+      if(event.preview){
+        try{await refresh(this.db,initial.playerSeed,event.at)}
+        catch{this.db.once('previewError/'+event.at,true)}
+      }
+      if(!event.daily)return
     }
     try{
       await run(this.db,initial)
@@ -36,15 +43,13 @@ export class Courtline extends DurableObject {
       return
     }
     this.db.put('failures',0)
-    await this.schedulePreview(Date.now(),next)
+    await this.scheduleEvent(Date.now(),next)
   }
-  async schedulePreview(now,next){
+  async scheduleEvent(now,next){
     const slate=this.db.read('capture/'+dateET(now))?.slate??[]
-    const upcoming=nextPreview(slate,now)
-    if(upcoming && upcoming<next && this.db.read('pregame')?.start===dateET(now)){
-      this.db.put('nextPreview',upcoming)
-      await this.ctx.storage.setAlarm(upcoming)
-    }else this.db.put('nextPreview',null)
+    const upcoming=nextEvent(slate,now,next,this.db.has('playerThrough/'+dateET(now)))
+    this.db.put('nextEvent',upcoming)
+    if(upcoming)await this.ctx.storage.setAlarm(upcoming.at)
   }
   async snapshot(path){
     // One bootstrap alarm on the first read. Reads cannot run a model or reset an active timer.

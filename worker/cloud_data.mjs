@@ -1,6 +1,6 @@
 // Same release assets, identities and score checks as ingest.py and daily.bridge.
 export const teams='ATL BKN BOS CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM MIA MIL MIN NOP NYK OKC ORL PHI PHX POR SAC SAS TOR UTA WAS'.split(' ')
-const aliases={GS:'GSW',NY:'NYK',NO:'NOP',SA:'SAS',UTAH:'UTA',WSH:'WAS'}
+export const aliases={GS:'GSW',NY:'NYK',NO:'NOP',SA:'SAS',UTAH:'UTA',WSH:'WAS'}
 const base='https://github.com/sportsdataverse/sportsdataverse-data/releases/download/'
 const summary='https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event='
 const east=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'})
@@ -95,7 +95,7 @@ export async function collect(start,load=read){
     if(date===start){
       check(row.status_type_name==='STATUS_SCHEDULED','early tip')
       tip=Math.min(tip,ms)
-      slate.push({home:game.home,away:game.away,tip:ms})
+      slate.push({id,home:game.home,away:game.away,tip:ms})
     }
     if(date<start){
       let pair=pairs.get(id)??[]

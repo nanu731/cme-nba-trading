@@ -84,7 +84,7 @@ export async function players(season,start,seed,load=source){
 // Reserve before I/O so even a timeout or interrupted alarm consumes today's attempt.
 async function activePlayers(){
   const response=await fetch('https://api.sleeper.app/v1/players/nba?active=true',
-    {signal:AbortSignal.timeout(12000),redirect:'error'})
+    {signal:AbortSignal.timeout(12000),redirect:'manual'})
   check(response.ok,'Sleeper unavailable')
   return response.json()
 }

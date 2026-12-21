@@ -65,7 +65,7 @@ function saved(start,slate,archive,now){
 }
 
 async function read(url){
-  const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(10000)})
+  const response=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(10000)})
   check(response.ok,'market source '+response.status)
   return response.json()
 }

@@ -1,6 +1,7 @@
 import {add,teams,check,dateET,collect,lineups} from './cloud_data.mjs'
 import {players,sleeper} from './cloud_players.mjs'
 import {rotation} from './cloud_rotation.mjs'
+import {marketReport,lead} from './cloud_market_trial.mjs'
 import {trial,seal} from './cloud_trial.mjs'
 import {forecast} from './cloud_model.mjs'
 import {indexes,last} from './cloud_index.mjs'
@@ -149,6 +150,7 @@ export async function run(db,initial,clock=Date.now,load=collect,loadPlayers=pla
           if(b.scored && b.scored===w.scored)w.controlRmse=b.rmse
           if(previous?.start===start && previous.windows[n].preview)w.preview=previous.windows[n].preview
         }
+        summary.market=marketReport(db,issue,start,data.slate)
         db.put('public/trial.json',{...summary,playerThrough:summary.issuedUtc?playerThrough:null})
       })
     }
@@ -167,6 +169,8 @@ export function nextRun(now){
   const today=dateET(now)
   for(const day of [today,add(today,1)]){
     if(day>add(last,3))break
+    // Jan 17 has a 10:30 a.m. Eastern game. Seal Paired before the 9:45 check.
+    if(day==='2027-01-17' && now<Date.parse(day+'T14:35Z'))return Date.parse(day+'T14:35Z')
     for(const hour of [14,15,16])for(const minute of ['05','15']){
       const candidate=Date.parse(day+'T'+hour+':'+minute+':00Z')
       if(candidate>now && ['10:05','10:15','11:15'].includes(local.format(candidate)))return candidate
@@ -213,4 +217,12 @@ export async function refresh(db,seed,target,clock=Date.now,load=lineups){
     db.once('preview/'+target,{five,at})
     db.put('public/trial.json',summary)
   })
+}
+
+// Both jobs share the season alarm. Don't depend on the player feed for Market.
+export function nextEvent(slate,now,next,hasPlayers){
+  const preview=hasPlayers?nextPreview(slate,now):null
+  const market=Math.min(...slate.map(g=>g.tip-lead).filter(t=>t>now))
+  const at=Math.min(preview??Infinity,market)
+  return next && at<=next?{at,preview:at===preview,market:at===market,daily:at===next}:null
 }
