@@ -525,3 +525,41 @@ test('never invents depth or consumes a snapshot twice', () => {
   assert.throws(() => simulate({ id: 'first', settlement: 91 }), /settlement/)
   assert.equal(simulate({ ...order, fair: 96 }).orders[0].status, 'rejected')
 })
+
+test('synthetic latency consumes best liquidity first without recycling depth', () => {
+  const fills = [0, 100, 300].map(latencyMs =>
+    simulate({ ...order, latencyMs, competingPerSecond: 10 }).orders[0].filled)
+  assert.deepEqual(fills, [3, 2, 0])
+  assert.throws(() => simulate({ ...order, latencyMs: -1 }), /latency/)
+})
+
+test('synthetic shared exposure caps gross stress and frees capacity after expiry', () => {
+  const shared = { ...order, group: 'game' }
+  const plan = { ...protocol, groupLimitUSD: 20 }
+  const result = analysis.syntheticPortfolio(plan, [shared,
+    { ...shared, id: 'second', side: 'short', fair: 80 },
+    { ...shared, id: 'third', group: 'other' },
+    { id: shared.id, settlement: 100 }, { ...shared, id: 'fourth' }])
+  assert.deepEqual(result.orders.map(o => o.filled), [3, 1, 3, 3])
+  assert.throws(() => analysis.syntheticPortfolio(plan, [order]), /group/)
+})
+
+test('intraday losses trip a stop even if the final settlement rebounds', () => {
+  const marks = [{ id: order.id, level: -100 }]
+  const result = simulate(order, { marks }, { ...order, id: 'second' }, { id: order.id, settlement: 100 })
+  assert.equal(result.netUSD, 0.8)
+  assert.equal(result.maxDrawdownUSD, 59.2)
+  assert.equal(result.orders[1].status, 'halted')
+  assert.equal(result.openUSD, 0)
+  assert.throws(() => simulate(order, { marks: [] }), /marks/)
+  assert.throws(() => simulate(order, { marks: [...marks, ...marks] }), /marks/)
+})
+
+test('an intraday margin increase can halt new entries without a realized loss', () => {
+  const result = simulate(order, { marks: [{ id: order.id, level: 90, marginUSD: 70 }] })
+  assert.equal(result.openUSD, -2.2)
+  assert.equal(result.netUSD, 0)
+  assert.equal(result.equityUSD, 197.8)
+  assert.equal(result.maxCallUSD, 12.2)
+  assert.equal(result.halted, true)
+})

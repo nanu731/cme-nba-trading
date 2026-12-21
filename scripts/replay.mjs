@@ -379,27 +379,61 @@ export function syntheticPortfolio(plan, events) {
   const capital = units(plan.capitalUSD), limit = units(plan.lossLimitUSD)
   const open = new Map(), seen = new Set(), orders = []
   let net = 0, peak = 0, drawdown = 0, margin = 0, risk = 0, halted = false
+  const grouped = Object.hasOwn(plan, 'groupLimitUSD')
+  if (grouped) check(money(plan.groupLimitUSD) && plan.groupLimitUSD > 0, 'Invalid group limit')
+  let unrealized = 0, maxCall = 0
+  function mark(position, level) {
+    check(position && Number.isSafeInteger(Math.round(level * 100)) &&
+      Math.round(level * 100) / 100 === level, 'Invalid scenario mark or settlement')
+    let total = 0
+    for (const { inputs, quantity } of position.lots) {
+      const pnl = price({ ...inputs, fair: level })[position.side]
+      total = exact(total + exact(units(pnl) * quantity))
+    }
+    return total
+  }
+  function revalue() {
+    unrealized = 0
+    margin = 0
+    for (const p of open.values()) {
+      unrealized = exact(unrealized + p.pnl)
+      margin = exact(margin + p.margin)
+    }
+    const value = exact(net + unrealized)
+    peak = Math.max(peak, value)
+    drawdown = Math.max(drawdown, exact(peak - value))
+    maxCall = Math.max(maxCall, exact(margin - exact(capital + value)))
+    if (drawdown >= limit || maxCall > 0) halted = true
+  }
   for (const event of events) {
     if (event.stop === true) {
       halted = true
+      continue
+    }
+    if (Object.hasOwn(event, 'marks')) {
+      const { marks } = event
+      check(Array.isArray(marks) && marks.length === open.size &&
+        new Set(marks.map(m => m.id)).size === marks.length, 'Incomplete scenario marks')
+      for (const m of marks) {
+        const p = open.get(m.id)
+        const pnl = mark(p, m.level)
+        p.pnl = pnl
+        if (Object.hasOwn(m, 'marginUSD')) {
+          check(money(m.marginUSD) && m.marginUSD > 0, 'Invalid margin update')
+          p.margin = exact(units(m.marginUSD) * p.filled)
+        }
+      }
+      revalue()
       continue
     }
     const { id, settlement } = event
     check(reference(id), 'Missing scenario ID')
     if (Object.hasOwn(event, 'settlement')) {
       const position = open.get(id)
-      check(position && Number.isSafeInteger(Math.round(settlement * 100)) &&
-        Math.round(settlement * 100) / 100 === settlement, 'Invalid scenario settlement')
-      for (const { inputs, quantity } of position.lots) {
-        const pnl = price({ ...inputs, fair: settlement })[position.side]
-        net = exact(net + exact(units(pnl) * quantity))
-      }
+      net = exact(net + mark(position, settlement))
       open.delete(id)
       risk -= position.risk
-      margin -= position.margin
-      peak = Math.max(peak, net)
-      drawdown = Math.max(drawdown, exact(peak - net))
-      if (drawdown >= limit) halted = true
+      revalue()
       continue
     }
     check(!seen.has(id), 'Unexpected duplicate scenario ID')
@@ -411,8 +445,18 @@ export function syntheticPortfolio(plan, events) {
     ladder(asks, 1)
     check(bids[0][0] < asks[0][0], 'Crossed depth')
     const loss = units(stressLossUSD), deposit = units(marginUSD)
-    const budget = exact(capital + Math.min(0, net) - margin - risk)
-    const room = exact(limit - (peak - net) - risk)
+    const { group, latencyMs = 0, competingPerSecond = 0 } = event
+    check([latencyMs, competingPerSecond].every(n => Number.isSafeInteger(n) && n >= 0), 'Invalid latency scenario')
+    let ahead = Math.floor(exact(latencyMs * competingPerSecond) / 1000)
+    const current = exact(net + unrealized)
+    const budget = exact(capital + Math.min(0, current) - margin - risk)
+    let room = exact(limit - (peak - current) - risk)
+    if (grouped) {
+      check(reference(group) && group.trim() === group, 'Missing scenario group')
+      let remaining = units(plan.groupLimitUSD)
+      for (const p of open.values()) if (p.group === group) remaining -= p.risk
+      room = Math.min(room, remaining)
+    }
     const cap = halted ? 0 : Math.max(0, Math.min(requested,
       Math.floor(budget / exact(deposit + loss)), Math.floor(room / loss)))
     const buy = side === 'long', book = buy ? asks : bids
@@ -421,7 +465,10 @@ export function syntheticPortfolio(plan, events) {
     for (const [level, available] of book) {
       const inputs = { size, fee, slip, fair, bid: buy ? bids[0][0] : level, ask: buy ? level : asks[0][0] }
       if (price(inputs)[side] <= plan.minimumEdgeUSD || filled === cap) break
-      const quantity = Math.min(cap - filled, available)
+      const taken = Math.min(ahead, available)
+      ahead -= taken
+      if (taken === available) continue
+      const quantity = Math.min(cap - filled, available - taken)
       lots.push({ inputs, quantity })
       filled += quantity
       value = exact(value + exact(quantity * level))
@@ -431,13 +478,14 @@ export function syntheticPortfolio(plan, events) {
     orders.push({ id, status, requested, filled, average: filled ? value / filled : null,
       impactUSD: exact(impact * contractCosts({ size, fee, slip }).units) / 10 })
     if (filled) {
-      const position = { lots, side, risk: exact(loss * filled), margin: exact(deposit * filled) }
+      const position = { lots, side, group, filled, pnl: 0, risk: exact(loss * filled), margin: exact(deposit * filled) }
       risk = exact(risk + position.risk)
       margin = exact(margin + position.margin)
-      check(risk <= limit - (peak - net) && margin + risk <= capital + Math.min(0, net), 'Unsafe scenario reservation')
+      check(risk <= limit - (peak - current) && margin + risk <= capital + Math.min(0, current), 'Unsafe scenario reservation')
       open.set(id, position)
     }
   }
   return { synthetic: true, orders, halted, netUSD: net / 1e7, maxDrawdownUSD: drawdown / 1e7,
+    openUSD: unrealized / 1e7, equityUSD: exact(capital + net + unrealized) / 1e7, maxCallUSD: maxCall / 1e7,
     open: open.size, reservedUSD: exact(margin + risk) / 1e7 }
 }
