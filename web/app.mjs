@@ -510,7 +510,33 @@ function marketPanel(){
     (b && days===7?subset('Starts through November 24',report.november):'')+'</div>'
 }
 
-function backtest() {
+let backtestRequest
+async function backtest() {
+  const section=$('#backtest')
+  if(!backtestRequest){
+    section.textContent='Loading forecast comparisons…'
+    backtestRequest=Promise.all(['comparisons.json','rotation.json','depth.json','market.json',
+      'blends.json','matchup.json','optimized.json'].map(snapshot)).then(values=>{
+      const [rows,history,rosters,market,blends,matchups,optimized]=values
+      rotation=history
+      depth=rosters
+      marketHistory=market
+      blendHistory=blends
+      matchupHistory=matchups
+      optimizedHistory=optimized
+      if(Array.isArray(rows) && rows.every(r=>r && typeof r==='object')) comparisons=rows
+    })
+  }
+  await backtestRequest
+  if(section.hidden)return
+  try { renderBacktest() }
+  catch {
+    section.textContent='Forecast comparisons unavailable. Reload to retry.'
+    delete section.dataset.window
+    backtestRequest=undefined
+  }
+}
+function renderBacktest() {
   // Keep the reader’s position in the rankings and open comparisons on return.
   if($('#backtest').dataset.window===String(days))return
   const r=data.reports[days]
@@ -1170,16 +1196,9 @@ async function snapshot(name){
 async function load(){
   try {
     loadStatus()
-    const [study,rows,issue,forward,history,players,rosters,market,blends,matchups,optimized]=await Promise.all(
-      ['study.json','comparisons.json','daily.json','issued.json','rotation.json','rotation-forward.json','depth.json','market.json','blends.json','matchup.json','optimized.json'].map(snapshot))
+    const [study,issue,forward,players]=await Promise.all(
+      ['study.json','daily.json','issued.json','rotation-forward.json'].map(snapshot))
     data=study
-    rotation=history
-    depth=rosters
-    marketHistory=market
-    blendHistory=blends
-    matchupHistory=matchups
-    optimizedHistory=optimized
-    if (Array.isArray(rows) && rows.every(r=>r && typeof r==='object')) comparisons=rows
     try {
       if(completeDaily(issue)) daily=issue
     } catch { /* A missing daily issue must not hide the frozen studies. */ }
