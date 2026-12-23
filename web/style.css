@@ -608,3 +608,35 @@ button,a {touch-action:manipulation}
 #curves svg {display:block;width:100%;background:#f7f8fa;border-radius:10px;margin-top:8px}
 .stressBars label {display:grid;grid-template-columns:64px 1fr 55px;gap:8px;align-items:center;margin-block:12px;font-variant-numeric:tabular-nums}
 .stressBars progress {width:100%;accent-color:var(--blue)}
+
+/* Keep keyboard focus and touch targets clear across the desk and articles. */
+:where(h1,h2,h3,section,details) {scroll-margin-top:1rem}
+h2,h3 {text-wrap:balance}
+:where(button,a,select,summary,input,textarea) {touch-action:manipulation;-webkit-tap-highlight-color:#234cd925}
+textarea:focus-visible,[tabindex="0"]:focus-visible {outline:3px solid #4168ef;outline-offset:2px}
+select {background-color:white;color:var(--ink)}
+summary:hover {color:var(--blue)}
+nav a:hover {background:var(--tint)}
+nav a[aria-current] {font-weight:600}
+.switch button[aria-pressed=true] {background:var(--blue);color:white}
+.switch button[aria-pressed=true]:hover {background:#183cb5}
+.jumpLinks {display:flex;flex-wrap:wrap;gap:4px 18px;margin:14px 0 22px;padding-block:8px;border-block:1px solid var(--line)}
+.jumpLinks a {display:inline-flex;align-items:center;min-height:36px;font-size:.93rem;font-weight:500;text-underline-offset:4px}
+.jumpLinks a:hover {color:var(--ink);text-decoration:underline}
+.audit p,.paper p {text-wrap:pretty}
+.audit h2,#backtest .paper h2 {line-height:1.25}
+.audit h2 {font-size:clamp(1.25rem,2.2vw,1.6rem)}
+.audit p:not(.kicker) {max-width:68ch}
+.audit :is(th,td):not(:first-child) {text-align:right}
+#portfolio summary,#watchDesk summary {min-height:44px;line-height:1.5;display:list-item;cursor:pointer;padding-block:10px}
+#portfolio:hover,#watchDesk:hover {border-color:#9caed7}
+#portfolio[open],#watchDesk[open] {border-color:#98acee}
+@media(pointer:fine){html {overscroll-behavior:none}}
+@media(max-width:640px){
+  .heading {padding:18px 0 14px;gap:12px}
+  .bar nav a {line-height:1.25;min-height:44px;display:grid;align-content:center;overflow-wrap:anywhere}
+  .switch button {min-height:40px}
+  .jumpLinks {gap:2px 16px}
+  .jumpLinks a {min-height:44px}
+  .scanSetup textarea,.scanSetup input,.scanSetup select {font-size:16px}
+}

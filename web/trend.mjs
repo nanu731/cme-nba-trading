@@ -42,12 +42,12 @@ function showForecast(){
   const p=forecast.teams.find(t=>t.code===team.value)[horizon]
   const span=Math.min(horizon,(Date.parse(forecast.lastRegularGame)-Date.parse(forecast.through))/86400000)
   const meaning=!p.games?'No games are scheduled in this window.':
-    p.low<0&&p.high>0?'The range includes both a gain and a loss. '+signed(p.estimate)+' is only the model’s best guess.':
+    p.low<0&&p.high>0?'The range includes both a gain and a loss.':
     p.low>=0?'The range stays at or above zero. Losses are still possible.':
     'The range stays at or below zero. Gains are still possible.'
-  $('trendForecast').innerHTML='<h2>'+number.format(span)+'-day forecast · Game points</h2>'+
+  $('trendForecast').innerHTML='<h2>'+number.format(span)+'-day forecast · Index change</h2>'+
     '<strong class="'+tone(p.estimate)+'">'+signed(p.estimate)+'</strong> '+
-    '<span class="note">over '+number.format(p.games)+(p.games===1?' game':' games')+'</span>'+
+    '<span class="note">across '+number.format(p.games)+(p.games===1?' game':' games')+'</span>'+
     '<p class="note">80% range &nbsp; '+signed(p.low)+' to '+signed(p.high)+'<br>Regular season · Excludes bonuses</p>'+
     '<p id="trendMeaning">'+meaning+'</p>'
 }

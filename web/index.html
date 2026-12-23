@@ -16,7 +16,7 @@
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header><div class="container bar">
-    <a class="logo" href="#daily"><img src="mark.svg" width="32" height="32" alt="">Courtline</a>
+    <a translate="no" class="logo" href="#daily"><img src="mark.svg" width="32" height="32" alt="">Courtline</a>
     <nav aria-label="Sections">
       <a href="#daily">Daily</a><a href="#scanner">Scanner</a><a href="#checks">Index checks</a><a href="#calendar">Calendar</a><a href="#outlook">Archive</a><a href="#forward">Forward</a><a href="#backtest">Backtest</a>
       <a href="/research.html">Research</a>
@@ -144,14 +144,14 @@
         <div id="scanDesk" hidden>
           <div class="paper scanSetup">
             <div class="scanFields">
-              <label>Time to fixing<select id="scanPeriod" name="period">
+              <label>Time to fixing<select id="scanPeriod" name="period" autocomplete="off">
                 <option value="near">Short · 1–7 days</option><option value="far">Longer · 8–28 days</option>
               </select></label>
-              <label>Contract<select id="scanProduct" name="product">
+              <label>Contract<select id="scanProduct" name="product" autocomplete="off">
                 <option value="weekly">Micro weekly · $0.10/pt</option><option value="micro">Micro monthly · $0.10/pt</option>
                 <option value="standard">Standard monthly · $10/pt</option>
               </select></label>
-              <label>Fixing date · 9 a.m. CT<select id="scanDate" name="fixing"></select></label>
+              <label>Fixing date · 9 a.m. CT<select id="scanDate" name="fixing" autocomplete="off"></select></label>
               <label>All fees ($)<input id="scanFee" type="text" inputmode="decimal" name="fees" autocomplete="off" placeholder="Required…" aria-describedby="costHelp"></label>
               <label>Slippage (pts)<input id="scanSlip" type="text" inputmode="decimal" name="slippage" autocomplete="off" placeholder="Required…" aria-describedby="costHelp"></label>
             </div>
@@ -163,7 +163,7 @@
             <summary>Paper portfolio · equity and drawdown</summary>
             <p class="note">Enter paper account values in dollars, oldest first. Include open gains, losses and fees. Leave out deposits and withdrawals. This chart stays in this tab and never enters the trading journal.</p>
             <label>Paper equity, one value per line
-              <textarea id="equity" rows="4" maxlength="9000" autocomplete="off" spellcheck="false"></textarea>
+              <textarea id="equity" aria-describedby="equityReadout" rows="4" maxlength="9000" autocomplete="off" spellcheck="false" name="equity"></textarea>
             </label>
             <p id="equityReadout" role="status">No paper values entered.</p>
             <div id="curves"></div>
@@ -173,14 +173,14 @@
             <summary>My watchlist &amp; market depth</summary>
             <p class="note">Pick teams to revisit in this tab. Choose a pinned team to jump to its quote. Reloading clears the list.</p>
             <div class="watchControls">
-              <label>Team<select id="watchTeam"></select></label>
+              <label>Team<select id="watchTeam" autocomplete="off" name="watchTeam"></select></label>
               <button type="button" class="primary" id="watchToggle">Pin team</button>
             </div>
             <div id="pins" aria-label="Pinned teams" role="group"></div>
             <div class="bookView">
               <div>
                 <label for="levels">Manual depth · bid price, bid size, ask price, ask size</label>
-                <textarea id="levels" rows="4" autocomplete="off" spellcheck="false" aria-describedby="depthHelp"></textarea>
+                <textarea id="levels" rows="4" autocomplete="off" spellcheck="false" aria-describedby="depthHelp" name="levels"></textarea>
                 <p class="note" id="depthHelp">Use only permitted or hypothetical levels. One row per pair, best prices first. Use whole numbers separated by spaces. Changing the team or contract clears the chart. This won’t change rankings or record trades.</p>
               </div>
               <div>
@@ -212,7 +212,7 @@
               <div class="scanHead">
                 <div class="rankBar">
                   <h2 id="rankHead" tabindex="-1">Model EV after costs</h2>
-                  <label>Rank by <select id="scanOrder" name="order">
+                  <label>Rank by <select id="scanOrder" name="order" autocomplete="off">
                     <option value="best">Better side</option><option value="long">Long EV</option><option value="short">Short EV</option>
                   </select></label>
                 </div>
@@ -282,7 +282,7 @@
               <p class="note" id="checkReason"></p>
               <p class="note" id="checkTime"></p>
             </div>
-            <label>Close date<select id="checkDate"></select></label>
+            <label>Close date<select id="checkDate" autocomplete="off" name="checkDate"></select></label>
           </div>
           <p class="note" id="checkRisk" hidden>We’re still checking the rules for this date. We’ve assumed the December 15 scoring rules still apply after the <a href="https://www.cftc.gov/filings/orgrules/rules12152670557.pdf#page=2">amendment scheduled for December 31</a>.</p>
           <p class="note" id="qualificationRisk" hidden>This estimate excludes playoff qualification awards. Comparison is paused for the final regular-season close.</p>
@@ -310,8 +310,8 @@
         <div id="calendarView">
           <div class="paper dates">
             <div><h2>Which games count?</h2><p class="note">We assume earlier games are official by 9 a.m. Chicago time. Weekly contracts usually end on Tuesdays. Check that both contracts actually exist.</p></div>
-            <label>Earlier fixing<select id="near"></select></label>
-            <label>Later fixing<select id="far"></select></label>
+            <label>Earlier fixing<select id="near" autocomplete="off" name="near"></select></label>
+            <label>Later fixing<select id="far" autocomplete="off" name="far"></select></label>
           </div>
           <p id="methodRisk" class="note" hidden>These dates assume the December 15 scoring rules continue. <a href="https://www.cftc.gov/filings/orgrules/rules12152670557.pdf#page=2">CME’s amendment scheduled for December 31</a> has a redacted appendix. Confirm the applicable rules before using these estimates.</p>
           <div id="calGrid">
@@ -322,7 +322,7 @@
             </div>
             <section class="paper" id="calSide">
               <div class="ahead">
-                <label>Team<select id="calTeam"></select></label>
+                <label>Team<select id="calTeam" autocomplete="off" name="calTeam"></select></label>
                 <div id="delta" aria-live="polite"></div>
               </div>
               <div id="calGames"></div>
@@ -331,13 +331,13 @@
                 <p class="note">A spread here means the later price minus the earlier price. Try buying one later Micro at its ask and selling one earlier Micro at its bid, or the reverse. Each point is worth 10¢. Both contracts must be available together.</p>
                 <p class="note" id="pairWarning" hidden>We’ve used the same scoring rules for both dates. We haven’t confirmed whether those rules will still apply.</p>
                 <form id="pair" autocomplete="off">
-                  <label>Earlier bid<input type="number" name="nearBid" required></label>
-                  <label>Earlier ask<input type="number" name="nearAsk" required></label>
-                  <label>Later bid<input type="number" name="farBid" required></label>
-                  <label>Later ask<input type="number" name="farAsk" required></label>
-                  <label>Costs for both contracts ($)<input type="number" name="fee" min="0.000001" step="0.000001" required></label>
-                  <label>Extra slippage (pts)<input type="number" name="slip" min="0" step="0.01" required></label>
-                  <label class="wide">Change from awards and corrections (pts)<input type="number" name="other" step="0.01" required></label>
+                  <label>Earlier bid<input type="number" name="nearBid" required autocomplete="off"></label>
+                  <label>Earlier ask<input type="number" name="nearAsk" required autocomplete="off"></label>
+                  <label>Later bid<input type="number" name="farBid" required autocomplete="off"></label>
+                  <label>Later ask<input type="number" name="farAsk" required autocomplete="off"></label>
+                  <label>Costs for both contracts ($)<input type="number" name="fee" min="0.000001" step="0.000001" required autocomplete="off"></label>
+                  <label>Extra slippage (pts)<input type="number" name="slip" min="0" step="0.01" required autocomplete="off"></label>
+                  <label class="wide">Change from awards and corrections (pts)<input type="number" name="other" step="0.01" required autocomplete="off"></label>
                   <p class="note wide">Include all entry, settlement, brokerage and funding costs. The bid and ask already account for the spread. For awards and corrections, enter a negative number for a drop or 0 to leave them out.</p>
                   <button class="primary">Calculate scenario</button>
                 </form>
@@ -365,14 +365,14 @@
       <p><strong>Try an example.</strong> Say you buy one Micro at 7,500 and it settles at 7,515. You make 15 × $0.10 = $1.50 before costs. Two points of slippage and $0.30 in fees leave $1.00. A lower finish can turn that into a loss.</p>
     </details>
     <form id="quote" autocomplete="off">
-      <label class="wide">Scenario<select name="mode"><option value="model">Game forecast for the selected period</option><option value="date">Game projection to a fixing date</option><option value="own">My estimate for a specific fixing</option></select></label>
-      <label class="wide" id="dateInput" hidden>Assumed fixing date (9 a.m. CT)<input type="date" name="fixing" disabled></label>
-      <label>Contract size<select name="size"><option value="micro">Micro · $0.10/pt</option><option value="standard">Standard · $10/pt</option></select></label>
-      <label><span id="anchor">Starting level (pts)</span><input type="number" step="0.01" inputmode="decimal" name="anchor" required></label>
-      <label>Bid · sell at (pts)<input type="number" step="1" inputmode="decimal" name="bid" required></label>
-      <label>Ask · buy at (pts)<input type="number" step="1" inputmode="decimal" name="ask" required></label>
-      <label>All-in fees ($)<input type="number" min="0.01" step="0.01" inputmode="decimal" name="fee" required></label>
-      <label>Total slippage (pts)<input type="number" min="0" step="0.01" inputmode="decimal" name="slip" required></label>
+      <label class="wide">Scenario<select name="mode" autocomplete="off"><option value="model">Game forecast for the selected period</option><option value="date">Game projection to a fixing date</option><option value="own">My estimate for a specific fixing</option></select></label>
+      <label class="wide" id="dateInput" hidden>Assumed fixing date (9 a.m. CT)<input type="date" name="fixing" disabled autocomplete="off"></label>
+      <label>Contract size<select name="size" autocomplete="off"><option value="micro">Micro · $0.10/pt</option><option value="standard">Standard · $10/pt</option></select></label>
+      <label><span id="anchor">Starting level (pts)</span><input type="number" step="0.01" inputmode="decimal" name="anchor" required autocomplete="off"></label>
+      <label>Bid · sell at (pts)<input type="number" step="1" inputmode="decimal" name="bid" required autocomplete="off"></label>
+      <label>Ask · buy at (pts)<input type="number" step="1" inputmode="decimal" name="ask" required autocomplete="off"></label>
+      <label>All-in fees ($)<input type="number" min="0.01" step="0.01" inputmode="decimal" name="fee" required autocomplete="off"></label>
+      <label>Total slippage (pts)<input type="number" min="0" step="0.01" inputmode="decimal" name="slip" required autocomplete="off"></label>
       <button class="primary">Calculate net value</button>
     </form>
     <div id="result" role="status"></div>
