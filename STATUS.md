@@ -2,6 +2,10 @@
 
 Started from main at ded3d1c. This checkout owns the record. See [the scope and council decision](docs/SPEC.md). Three independent advisers selected Matt Pocock's vertical tests and parallel review approach. No paid service, broker connection or authorization for real trades was used.
 
+## Interface refresh · December 22
+
+Published e8f89cf through [Cloudflare Pages MCP](https://93828ac0.cme-nba-trading.pages.dev). All six updated assets matched production byte for byte. Local Chrome suites passed at five widths. Doubling visible leaf text at 320px produced no page overflow on Daily, Scanner, Research or Audit. The mobile forecast now precedes history. No feed, journal, model or Worker changes. Continue scheduled validation.
+
 ## Portfolio stress and monitoring · December 21
 
 From 95bfec2, [production Pages](https://8330fcb4.cme-nba-trading.pages.dev/audit#stress) deployed through MCP from f9aca12. The Scanner now charts tab-only paper equity and drawdown. [Offline scenarios](docs/REPLAY.md) test delayed liquidity, shared risk, intraday marks and margin stops. [Paper adapter](docs/PAPER.md) reserves before submission and looks up unresolved instructions on one host. No real broker, forced liquidation or distributed recovery. See [joint error study](docs/SENSITIVITY.md#common-calendar-shocks) and [airport proxies](docs/STUDY.md). No model changes.
